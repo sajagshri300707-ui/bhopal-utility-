@@ -1,0 +1,697 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import type * as CesiumType from 'cesium';
+import { UTILITY_BY_ID, CORE_UTILITIES } from '@/lib/constants/colors';
+import { useGroundTruthStore } from '@/store/useGroundTruthStore';
+import type { UndergroundSegment, UtilityLayer } from '@/types/groundtruth';
+
+function loadCesiumRuntime(): Promise<typeof CesiumType> {
+  const win = window as unknown as {
+    CESIUM_BASE_URL?: string;
+    Cesium?: typeof CesiumType;
+  };
+  win.CESIUM_BASE_URL = '/cesium/';
+  if (win.Cesium) return Promise.resolve(win.Cesium);
+
+  return new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-cesium-css="1"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/cesium/Widgets/widgets.css';
+      link.dataset.cesiumCss = '1';
+      document.head.appendChild(link);
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-cesium-js="1"]');
+    if (existing) {
+      existing.addEventListener('load', () => {
+        if (win.Cesium) resolve(win.Cesium);
+        else reject(new Error('Cesium global missing after script load'));
+      });
+      existing.addEventListener('error', () => reject(new Error('Failed to load /cesium/Cesium.js')));
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = '/cesium/Cesium.js';
+    script.async = true;
+    script.dataset.cesiumJs = '1';
+    script.onload = () => {
+      if (win.Cesium) resolve(win.Cesium);
+      else reject(new Error('Cesium global missing after /cesium/Cesium.js load'));
+    };
+    script.onerror = () => reject(new Error('Failed to load /cesium/Cesium.js'));
+    document.head.appendChild(script);
+  });
+}
+
+interface DepthBin {
+  label: string;
+  utility: UtilityLayer;
+  binMeanDepthM: number;
+  widthPx: number;
+  isTrunk: boolean;
+  match: (seg: UndergroundSegment) => boolean;
+}
+
+const DEPTH_BINS: DepthBin[] = [
+  {
+    label: 'telecom_all',
+    utility: 'telecom',
+    binMeanDepthM: -0.8,
+    widthPx: 3.2,
+    isTrunk: false,
+    match: () => true,
+  },
+  {
+    label: 'electricity_all',
+    utility: 'electricity',
+    binMeanDepthM: -1.1,
+    widthPx: 3.8,
+    isTrunk: false,
+    match: () => true,
+  },
+  {
+    label: 'gas_all',
+    utility: 'gas',
+    binMeanDepthM: -1.3,
+    widthPx: 3.8,
+    isTrunk: false,
+    match: () => true,
+  },
+  {
+    label: 'water_branch',
+    utility: 'water',
+    binMeanDepthM: -1.95,
+    widthPx: 4.4,
+    isTrunk: false,
+    match: (s) => s.meanDepthM > -2.5,
+  },
+  {
+    label: 'water_trunk',
+    utility: 'water',
+    binMeanDepthM: -3.2,
+    widthPx: 6.8,
+    isTrunk: true,
+    match: (s) => s.meanDepthM <= -2.5,
+  },
+  {
+    label: 'sewage_upper',
+    utility: 'sewage',
+    binMeanDepthM: -2.6,
+    widthPx: 4.6,
+    isTrunk: false,
+    match: (s) => s.meanDepthM > -3.5,
+  },
+  {
+    label: 'sewage_mid',
+    utility: 'sewage',
+    binMeanDepthM: -4.5,
+    widthPx: 6.0,
+    isTrunk: true,
+    match: (s) => s.meanDepthM <= -3.5 && s.meanDepthM > -5.5,
+  },
+  {
+    label: 'sewage_outfall',
+    utility: 'sewage',
+    binMeanDepthM: -6.8,
+    widthPx: 7.8,
+    isTrunk: true,
+    match: (s) => s.meanDepthM <= -5.5,
+  },
+];
+
+interface BuiltBinHandle {
+  bin: DepthBin;
+  primitives: CesiumType.Primitive[];
+  materials: CesiumType.Material[];
+  baseHex: string;
+}
+
+const BHOPAL_CENTER_LON = 77.4126;
+const BHOPAL_CENTER_LAT = 23.2505;
+const CHUNK_LIMIT = 14000;
+
+export function BhopalCesiumViewport() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<CesiumType.Viewer | null>(null);
+  const cesiumModRef = useRef<typeof CesiumType | null>(null);
+  const [viewerReady, setViewerReady] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
+
+  const builtBinsRef = useRef<BuiltBinHandle[]>([]);
+  const mountedUtilitiesRef = useRef<Set<UtilityLayer>>(new Set());
+  const riserPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
+  const riskPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
+  const highlightCollectionRef = useRef<CesiumType.PolylineCollection | null>(null);
+  const bhopalUpVecRef = useRef<CesiumType.Cartesian3 | null>(null);
+
+  const {
+    meta,
+    segmentsByUtility,
+    segmentsById,
+    loadedUtilities,
+    risers,
+    visibleUtilities,
+    showRisers,
+    showRiskHeatmap,
+    verticalExaggeration,
+    depthFocusM,
+    globeAlpha,
+    truthView,
+    selectedWardFilter,
+    hoveredSegmentId,
+    hoverScreenPos,
+    selectedSegmentId,
+    flyToNonce,
+    resetCameraNonce,
+    setHoveredSegment,
+    selectSegment,
+  } = useGroundTruthStore();
+
+  // Compute alpha modulation from vertical Depth Slice slider
+  const computeSliceAlpha = (binDepthM: number, isLegacyDriftView: boolean) => {
+    const modeMul = isLegacyDriftView ? 0.68 : 1.0;
+    if (depthFocusM === null) return 0.78 * modeMul;
+    const dist = Math.abs(binDepthM - depthFocusM);
+    if (dist <= 0.75) return 0.95 * modeMul;
+    if (dist >= 2.2) return 0.08 * modeMul;
+    const t = 1 - (dist - 0.75) / (2.2 - 0.75);
+    return (0.08 + t * 0.87) * modeMul;
+  };
+
+  // 1. Mount CesiumJS Viewer once
+  useEffect(() => {
+    let cancelled = false;
+    let handler: CesiumType.ScreenSpaceEventHandler | null = null;
+    let lastHoverTime = 0;
+
+    (async () => {
+      try {
+        if (!containerRef.current || viewerRef.current) return;
+        const Cesium = await loadCesiumRuntime();
+        if (cancelled || !containerRef.current) return;
+        cesiumModRef.current = Cesium;
+
+        const viewer = new Cesium.Viewer(containerRef.current, {
+          animation: false,
+          timeline: false,
+          baseLayerPicker: false,
+          geocoder: false,
+          homeButton: false,
+          sceneModePicker: false,
+          navigationHelpButton: false,
+          fullscreenButton: false,
+          infoBox: false,
+          selectionIndicator: false,
+          shadows: false,
+          terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+          baseLayer: false,
+          requestRenderMode: false,
+          msaaSamples: 4,
+        });
+
+        const scene = viewer.scene;
+        scene.backgroundColor = Cesium.Color.fromCssColorString('#080A0F');
+        scene.globe.baseColor = Cesium.Color.fromCssColorString('#1C222E');
+        scene.globe.showGroundAtmosphere = false;
+        if (scene.skyAtmosphere) scene.skyAtmosphere.show = false;
+        if (scene.skyBox) scene.skyBox.show = false;
+        if (scene.sun) scene.sun.show = false;
+        if (scene.moon) scene.moon.show = false;
+        scene.fog.enabled = false;
+
+        // Critical below-ground X-ray settings
+        scene.globe.depthTestAgainstTerrain = false;
+        scene.globe.translucency.enabled = true;
+        scene.globe.translucency.frontFaceAlpha = useGroundTruthStore.getState().globeAlpha;
+        scene.globe.translucency.backFaceAlpha = 0.08;
+
+        // Allow camera closer to/through shallow strata cleanly
+        scene.screenSpaceCameraController.enableCollisionDetection = false;
+        scene.screenSpaceCameraController.minimumZoomDistance = 18;
+        scene.screenSpaceCameraController.maximumZoomDistance = 55000;
+
+        // Clean dark canvas tiles (no API-key watermark) above translucent globe + Bhopal lakes/wards
+        try {
+          const darkImagery = new Cesium.UrlTemplateImageryProvider({
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            maximumLevel: 16,
+            credit: '',
+          });
+          const imgLayer = viewer.imageryLayers.addImageryProvider(darkImagery);
+          imgLayer.brightness = 1.05;
+          imgLayer.contrast = 1.25;
+          imgLayer.alpha = 0.82;
+        } catch {
+          // Offline fallback handled cleanly by baseColor + local vector lakes/wards below
+        }
+
+        // Load subtle local Bhopal lakes & ward outlines so surface structure stays visible through translucency
+        Cesium.GeoJsonDataSource.load('/data/bhopal/water_bodies.geojson', {
+          stroke: Cesium.Color.fromCssColorString('#1E4E79').withAlpha(0.55),
+          fill: Cesium.Color.fromCssColorString('#0F2A44').withAlpha(0.38),
+          strokeWidth: 1.5,
+          clampToGround: false,
+        })
+          .then((ds) => {
+            if (!viewer.isDestroyed()) viewer.dataSources.add(ds);
+          })
+          .catch(() => {});
+
+        Cesium.GeoJsonDataSource.load('/data/bhopal/wards.geojson', {
+          stroke: Cesium.Color.fromCssColorString('#475569').withAlpha(0.42),
+          fill: Cesium.Color.TRANSPARENT,
+          strokeWidth: 1.2,
+          clampToGround: false,
+        })
+          .then((ds) => {
+            if (!viewer.isDestroyed()) viewer.dataSources.add(ds);
+          })
+          .catch(() => {});
+
+        // Compute radial local-Up normal at Bhopal center for crisp vertical exaggeration matrix
+        const centerPos = Cesium.Cartesian3.fromDegrees(BHOPAL_CENTER_LON, BHOPAL_CENTER_LAT, 0);
+        bhopalUpVecRef.current = Cesium.Cartesian3.normalize(centerPos, new Cesium.Cartesian3());
+
+        // Camera starts tilted at 50 degrees looking down through translucent ground
+        viewer.camera.lookAt(
+          Cesium.Cartesian3.fromDegrees(BHOPAL_CENTER_LON, BHOPAL_CENTER_LAT, 0),
+          new Cesium.HeadingPitchRange(Cesium.Math.toRadians(14), Cesium.Math.toRadians(-50), 2600)
+        );
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+
+        const hl = new Cesium.PolylineCollection();
+        scene.primitives.add(hl);
+        highlightCollectionRef.current = hl;
+
+        // Hover & Click interaction via scene.pick
+        handler = new Cesium.ScreenSpaceEventHandler(scene.canvas);
+        handler.setInputAction((movement: CesiumType.ScreenSpaceEventHandler.MotionEvent) => {
+          const now = performance.now();
+          if (now - lastHoverTime < 35) return;
+          lastHoverTime = now;
+          const picked = scene.pick(movement.endPosition);
+          if (picked && typeof picked.id === 'string') {
+            setHoveredSegment(picked.id, { x: movement.endPosition.x, y: movement.endPosition.y });
+          } else {
+            if (useGroundTruthStore.getState().hoveredSegmentId !== null) {
+              setHoveredSegment(null, null);
+            }
+          }
+        }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+
+        handler.setInputAction((click: CesiumType.ScreenSpaceEventHandler.PositionedEvent) => {
+          const picked = scene.pick(click.position);
+          if (picked && typeof picked.id === 'string') {
+            selectSegment(picked.id, false);
+          }
+        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+        viewerRef.current = viewer;
+        setViewerReady(true);
+      } catch (err) {
+        setRenderError(err instanceof Error ? err.message : 'Cesium initialization failed');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      handler?.destroy();
+      if (viewerRef.current && !viewerRef.current.isDestroyed()) {
+        viewerRef.current.destroy();
+      }
+      viewerRef.current = null;
+      mountedUtilitiesRef.current.clear();
+      builtBinsRef.current = [];
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 2. Mount streamed utilities into batched GPU PolylineGlow Web-Worker Primitives
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    const upVec = bhopalUpVecRef.current;
+    if (!viewer || !Cesium || !upVec) return;
+
+    const exag = useGroundTruthStore.getState().verticalExaggeration;
+
+    for (const u of ['telecom', 'electricity', 'gas', 'water', 'sewage'] as UtilityLayer[]) {
+      if (!loadedUtilities[u] || mountedUtilitiesRef.current.has(u)) continue;
+      const segs = segmentsByUtility[u];
+      if (!segs || segs.length === 0) continue;
+      mountedUtilitiesRef.current.add(u);
+
+      const uHex = UTILITY_BY_ID[u].hex;
+      const utilBins = DEPTH_BINS.filter((b) => b.utility === u);
+
+      for (const bin of utilBins) {
+        const matched = segs.filter(bin.match);
+        if (matched.length === 0) continue;
+
+        const baseColor = Cesium.Color.fromCssColorString(uHex);
+        const shift = Cesium.Cartesian3.multiplyByScalar(upVec, bin.binMeanDepthM * (exag - 1), new Cesium.Cartesian3());
+        const modelMatrix = Cesium.Matrix4.fromTranslation(shift);
+
+        const prims: CesiumType.Primitive[] = [];
+        const mats: CesiumType.Material[] = [];
+
+        for (let start = 0; start < matched.length; start += CHUNK_LIMIT) {
+          const slice = matched.slice(start, start + CHUNK_LIMIT);
+          const instances: CesiumType.GeometryInstance[] = [];
+          for (const seg of slice) {
+            const pts = seg.pts3D;
+            if (pts.length < 6) continue;
+            instances.push(
+              new Cesium.GeometryInstance({
+                id: seg.id,
+                geometry: new Cesium.PolylineGeometry({
+                  positions: Cesium.Cartesian3.fromDegreesArrayHeights(pts),
+                  width: seg.isTrunk ? bin.widthPx + 1.4 : bin.widthPx,
+                  arcType: Cesium.ArcType.NONE,
+                  vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+                }),
+              })
+            );
+          }
+          if (instances.length === 0) continue;
+
+          // Keep glowPower tight (0.08-0.12) so vivid utility color stays dominant without washing out to white
+          const glowMat = Cesium.Material.fromType('PolylineGlow', {
+            glowPower: bin.isTrunk ? 0.12 : 0.08,
+            taperPower: 1.0,
+            color: baseColor.withAlpha(computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map')),
+          });
+
+          const prim = new Cesium.Primitive({
+            geometryInstances: instances,
+            appearance: new Cesium.PolylineMaterialAppearance({
+              translucent: true,
+              material: glowMat,
+            }),
+            asynchronous: true,
+            modelMatrix,
+            show: visibleUtilities[u],
+          });
+
+          viewer.scene.primitives.add(prim);
+          prims.push(prim);
+          mats.push(glowMat);
+        }
+
+        builtBinsRef.current.push({ bin, primitives: prims, materials: mats, baseHex: uHex });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerReady, loadedUtilities, segmentsByUtility]);
+
+  // 3. Instant 60 FPS GPU update for Vertical Exaggeration (1x..10x), Depth Slice Fade & Layer Toggles
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    const upVec = bhopalUpVecRef.current;
+    if (!viewer || !Cesium || !upVec) return;
+
+    viewer.scene.globe.translucency.frontFaceAlpha = globeAlpha;
+
+    for (const handle of builtBinsRef.current) {
+      const { bin, primitives, materials, baseHex } = handle;
+      const isShown = visibleUtilities[bin.utility];
+      const alpha = computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map');
+      const color = Cesium.Color.fromCssColorString(baseHex).withAlpha(alpha);
+      const shift = Cesium.Cartesian3.multiplyByScalar(upVec, bin.binMeanDepthM * (verticalExaggeration - 1), new Cesium.Cartesian3());
+      const mm = Cesium.Matrix4.fromTranslation(shift);
+
+      for (let i = 0; i < primitives.length; i++) {
+        primitives[i].show = isShown && alpha > 0.03;
+        primitives[i].modelMatrix = mm;
+        materials[i].uniforms.color = color;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerReady, verticalExaggeration, depthFocusM, visibleUtilities, globeAlpha, truthView, loadedUtilities]);
+
+  // 4. Vertical Risers (manholes / valves / junctions) — debounced cleanly on vertical exaggeration
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium || risers.length === 0) return;
+
+    const timer = setTimeout(() => {
+      if (!viewerRef.current || viewerRef.current.isDestroyed()) return;
+      if (riserPrimitiveRef.current) {
+        viewer.scene.primitives.remove(riserPrimitiveRef.current);
+        riserPrimitiveRef.current = null;
+      }
+      if (!showRisers) return;
+
+      const instances: CesiumType.GeometryInstance[] = [];
+      // Render every manhole/valve riser sampled smoothly for crisp citywide readability (~12,000 risers)
+      const stride = risers.length > 14000 ? Math.ceil(risers.length / 12000) : 1;
+      for (let i = 0; i < risers.length; i += stride) {
+        const r = risers[i];
+        if (!visibleUtilities[r.utility]) continue;
+        instances.push(
+          new Cesium.GeometryInstance({
+            geometry: new Cesium.PolylineGeometry({
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights([
+                r.lon,
+                r.lat,
+                r.zBottomM * verticalExaggeration,
+                r.lon,
+                r.lat,
+                0.2,
+              ]),
+              width: r.kind === 'manhole' ? 3.8 : 2.8,
+              arcType: Cesium.ArcType.NONE,
+              vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+            }),
+          })
+        );
+      }
+      if (instances.length === 0) return;
+
+      const riserPrim = new Cesium.Primitive({
+        geometryInstances: instances,
+        appearance: new Cesium.PolylineMaterialAppearance({
+          translucent: true,
+          material: Cesium.Material.fromType('PolylineGlow', {
+            glowPower: 0.08,
+            taperPower: 1.0,
+            color: Cesium.Color.fromCssColorString('#94A3B8').withAlpha(0.42),
+          }),
+        }),
+        asynchronous: true,
+      });
+      viewer.scene.primitives.add(riserPrim);
+      riserPrimitiveRef.current = riserPrim;
+    }, 140);
+
+    return () => clearTimeout(timer);
+  }, [viewerReady, risers, showRisers, visibleUtilities, verticalExaggeration]);
+
+  // 5. High-Risk Overlay Toggle (R key or HUD button: renders critical segments >= 72 as deep red glowing tubes)
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (riskPrimitiveRef.current) {
+      viewer.scene.primitives.remove(riskPrimitiveRef.current);
+      riskPrimitiveRef.current = null;
+    }
+    if (!showRiskHeatmap) return;
+
+    const instances: CesiumType.GeometryInstance[] = [];
+    for (const u of ['water', 'sewage', 'electricity', 'gas', 'telecom'] as UtilityLayer[]) {
+      if (!visibleUtilities[u]) continue;
+      for (const seg of segmentsByUtility[u]) {
+        if (seg.riskScore < 72 || seg.pts3D.length < 6) continue;
+        const scaledPts: number[] = [];
+        for (let i = 0; i < seg.pts3D.length; i += 3) {
+          scaledPts.push(seg.pts3D[i], seg.pts3D[i + 1], seg.pts3D[i + 2] * verticalExaggeration);
+        }
+        instances.push(
+          new Cesium.GeometryInstance({
+            id: seg.id,
+            geometry: new Cesium.PolylineGeometry({
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights(scaledPts),
+              width: seg.riskScore >= 85 ? 11 : 8.5,
+              arcType: Cesium.ArcType.NONE,
+              vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+            }),
+          })
+        );
+        if (instances.length >= 16000) break;
+      }
+    }
+    if (instances.length === 0) return;
+
+    const rp = new Cesium.Primitive({
+      geometryInstances: instances,
+      appearance: new Cesium.PolylineMaterialAppearance({
+        translucent: true,
+        material: Cesium.Material.fromType('PolylineGlow', {
+          glowPower: 0.45,
+          taperPower: 1.0,
+          color: Cesium.Color.fromCssColorString('#EF4444').withAlpha(0.95),
+        }),
+      }),
+      asynchronous: true,
+    });
+    viewer.scene.primitives.add(rp);
+    riskPrimitiveRef.current = rp;
+  }, [viewerReady, showRiskHeatmap, visibleUtilities, segmentsByUtility, verticalExaggeration]);
+
+  // 6. Brighten on Hover & Selected Segment Highlight Overlay + Ghost Recorded Alignment
+  useEffect(() => {
+    const Cesium = cesiumModRef.current;
+    const hl = highlightCollectionRef.current;
+    if (!Cesium || !hl) return;
+
+    hl.removeAll();
+    const addHighlight = (segId: string | null, isSelected: boolean) => {
+      if (!segId) return;
+      const seg = segmentsById.get(segId);
+      if (!seg || seg.pts3D.length < 6) return;
+      const scaled: number[] = [];
+      for (let i = 0; i < seg.pts3D.length; i += 3) {
+        scaled.push(seg.pts3D[i], seg.pts3D[i + 1], seg.pts3D[i + 2] * verticalExaggeration);
+      }
+      const spec = CORE_UTILITIES.find((c) => c.id === seg.utility);
+      const brightColor = isSelected ? '#FFFFFF' : spec?.hoverHex || '#FFFFFF';
+
+      hl.add({
+        positions: Cesium.Cartesian3.fromDegreesArrayHeights(scaled),
+        width: isSelected ? 15 : 13,
+        material: Cesium.Material.fromType('PolylineGlow', {
+          glowPower: isSelected ? 0.65 : 0.55,
+          taperPower: 1.0,
+          color: Cesium.Color.fromCssColorString(brightColor),
+        }),
+      });
+
+      // If recorded map differs from ground truth, show amber recorded ghost offset
+      if (isSelected && seg.hasRecordedDrift) {
+        const ghost: number[] = [];
+        for (let i = 0; i < seg.pts3D.length; i += 3) {
+          ghost.push(seg.pts3D[i] + 0.000042, seg.pts3D[i + 1] - 0.000032, (seg.pts3D[i + 2] + 0.35) * verticalExaggeration);
+        }
+        hl.add({
+          positions: Cesium.Cartesian3.fromDegreesArrayHeights(ghost),
+          width: 6,
+          material: Cesium.Material.fromType('PolylineDash', {
+            color: Cesium.Color.fromCssColorString('#F59E0B'),
+            dashLength: 16,
+          }),
+        });
+      }
+    };
+
+    if (hoveredSegmentId && hoveredSegmentId !== selectedSegmentId) {
+      addHighlight(hoveredSegmentId, false);
+    }
+    if (selectedSegmentId) {
+      addHighlight(selectedSegmentId, true);
+    }
+  }, [hoveredSegmentId, selectedSegmentId, segmentsById, verticalExaggeration]);
+
+  // 7. Fly to selected segment or reset tilted 50-deg Bhopal camera
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium || !selectedSegmentId || flyToNonce === 0) return;
+    const seg = segmentsById.get(selectedSegmentId);
+    if (!seg || seg.pts3D.length < 6) return;
+    const midIdx = Math.floor(seg.pts3D.length / 6) * 3;
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(seg.pts3D[midIdx], seg.pts3D[midIdx + 1] - 0.0022, 420),
+      orientation: {
+        heading: Cesium.Math.toRadians(14),
+        pitch: Cesium.Math.toRadians(-52),
+        roll: 0,
+      },
+      duration: 0.75,
+    });
+  }, [flyToNonce, selectedSegmentId, segmentsById]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium || resetCameraNonce === 0) return;
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(BHOPAL_CENTER_LON, BHOPAL_CENTER_LAT - 0.018, 2150),
+      orientation: {
+        heading: Cesium.Math.toRadians(14),
+        pitch: Cesium.Math.toRadians(-50),
+        roll: 0,
+      },
+      duration: 0.8,
+    });
+  }, [resetCameraNonce]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium || !meta || selectedWardFilter === null) return;
+    const ward = meta.wards.find((w) => w.wardNumber === selectedWardFilter);
+    if (!ward) return;
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(ward.center[0], ward.center[1] - 0.011, 1350),
+      orientation: {
+        heading: Cesium.Math.toRadians(14),
+        pitch: Cesium.Math.toRadians(-50),
+        roll: 0,
+      },
+      duration: 0.8,
+    });
+  }, [selectedWardFilter, meta]);
+
+  const hoveredSeg = hoveredSegmentId ? segmentsById.get(hoveredSegmentId) : null;
+  const hoverSpec = hoveredSeg ? CORE_UTILITIES.find((c) => c.id === hoveredSeg.utility) : null;
+
+  return (
+    <div className="relative w-full h-full bg-[#080A0F]">
+      <div ref={containerRef} className="w-full h-full min-h-screen" />
+
+      {renderError && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 cad-panel px-4 py-2 text-[12px] font-mono text-[#FCA5A5] border-[#DC2626]">
+          Cesium WebGL error: {renderError}
+        </div>
+      )}
+
+      {/* One-line cursor hover engineering tooltip */}
+      {hoveredSeg && hoverScreenPos && (
+        <div
+          className="fixed z-40 pointer-events-none bg-[#12151C] border border-[#2E333D] px-2.5 py-1 rounded-[2px] text-[12px] font-mono text-[#E5E7EB] whitespace-nowrap"
+          style={{
+            left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 360 : 900), hoverScreenPos.x + 14),
+            top: Math.max(12, hoverScreenPos.y - 30),
+          }}
+        >
+          <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: hoverSpec?.hex }} />
+          <span>{hoveredSeg.id}</span>
+          <span className="text-[#9CA3AF]"> · {hoverSpec?.label} · </span>
+          <span>Z={hoveredSeg.meanDepthM.toFixed(2)}m</span>
+          <span className="text-[#9CA3AF]"> · </span>
+          <span>{hoveredSeg.material}</span>
+          <span className="text-[#9CA3AF]"> · Risk </span>
+          <span className={hoveredSeg.riskScore >= 75 ? 'text-[#EF4444]' : 'text-[#F59E0B]'}>
+            {hoveredSeg.riskScore}
+          </span>
+        </div>
+      )}
+
+      {/* Non-blocking status bar while streaming utility layers */}
+      {!meta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#080A0F]/90">
+          <div className="cad-panel px-5 py-3 font-mono text-[13px] text-[#E5E7EB]">
+            Loading Bhopal 3D Underground X-Ray Graph...
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

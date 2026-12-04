@@ -1,0 +1,51 @@
+{
+  "bhopal_energy_power_gas.geojson": {
+    "error": "HTTP 502"
+  },
+  "bhopal_telecom_connectivity.geojson": {
+    "count": 21,
+    "bytes": 6803,
+    "breakdown": {
+      "wlan": 4,
+      "amenity:place_of_worship": 1,
+      "man_made:mast": 5,
+      "amenity:bank": 1,
+      "man_made:tower": 10
+    }
+  },
+  "bhopal_mobility_details.geojson": {
+    "error": "HTTP 502"
+  },
+  "bhopal_public_emergency_waste_industry.geojson": {
+    "count": 769,
+    "bytes": 372775,
+    "breakdown": {
+      "amenity:school": 69,
+      "amenity:police": 26,
+      "amenity:college": 39,
+      "amenity:toilets": 25,
+      "office:government": 35,
+      "amenity:community_centre": 8,
+      "amenity:university": 8,
+      "amenity:clinic": 11,
+      "amenity:doctors": 5,
+      "amenity:waste_basket": 4,
+      "amenity:fire_station": 2,
+      "landuse:industrial": 69,
+      "landuse:residential": 390,
+      "natural:wood": 26,
+      "amenity:waste_disposal": 2,
+      "amenity:marketplace": 1,
+      "landuse:commercial": 32,
+      "landuse:forest": 3,
+      "landuse:construction": 4,
+      "natural:scrub": 7,
+      "natural:wetland": 2,
+      "landuse:landfill": 1
+    }
+  },
+  "bhopal_air_quality.json": {
+    "hours": 216,
+    "bytes": 9166
+  }
+}

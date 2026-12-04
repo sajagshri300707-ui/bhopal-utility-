@@ -1,0 +1,55 @@
+import type { UndergroundSegment } from '@/types/groundtruth';
+
+export interface RiskFactorBar {
+  label: string;
+  points: number;
+  maxPoints: number;
+}
+
+export interface SegmentRiskAssessment {
+  riskScore: number;
+  riskTier: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW';
+  topFactors: RiskFactorBar[];
+  recommendedAction: string;
+}
+
+export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessment {
+  const age = Math.max(1, 2026 - seg.installYear);
+  const agePts = Math.min(30, Math.round(age * 0.6));
+
+  const mLower = seg.material.toLowerCase();
+  const matPts =
+    mLower.includes('cast iron') || mLower.includes('brick') || mLower.includes('pilc')
+      ? 24
+      : mLower.includes('rcc') || mLower.includes('steel')
+      ? 15
+      : 8;
+
+  const eraPts = seg.eraIndex === 0 ? 22 : seg.eraIndex === 1 ? 12 : 4;
+  const depthCoverPts = Math.abs(seg.meanDepthM) < 1.1 ? 16 : seg.isTrunk ? 14 : 8;
+  const uncertaintyPts = seg.hasRecordedDrift ? 18 : 5;
+  const abandonedPts = seg.isAbandoned ? 20 : 0;
+
+  const candidates: RiskFactorBar[] = [
+    { label: `Asset Age (${age} yr)`, points: agePts, maxPoints: 30 },
+    { label: `Material (${seg.material.split(' ')[0]})`, points: matPts, maxPoints: 25 },
+    { label: seg.eraIndex === 0 ? 'Pre-1975 Corridor Stress' : 'Soil / Corridor Load', points: eraPts, maxPoints: 24 },
+    { label: 'Recorded vs Built Drift', points: uncertaintyPts, maxPoints: 20 },
+    { label: seg.isAbandoned ? 'Abandoned Dead-End Stub' : 'Cover / Surge Pressure', points: Math.max(depthCoverPts, abandonedPts), maxPoints: 22 },
+  ];
+
+  const topFactors = [...candidates].sort((a, b) => b.points - a.points).slice(0, 3);
+  const riskScore = Math.max(8, Math.min(97, seg.riskScore));
+  const riskTier: SegmentRiskAssessment['riskTier'] =
+    riskScore >= 75 ? 'CRITICAL' : riskScore >= 55 ? 'HIGH' : riskScore >= 35 ? 'MODERATE' : 'LOW';
+
+  const recommendedAction = seg.isAbandoned
+    ? 'Isolate dead-end stub at trunk tee & cap'
+    : riskTier === 'CRITICAL'
+    ? 'Dispatch crew: acoustic check + trial pit inspection'
+    : riskTier === 'HIGH'
+    ? 'Schedule valve/chamber survey within 14 days'
+    : 'Routine corridor monitoring';
+
+  return { riskScore, riskTier, topFactors, recommendedAction };
+}

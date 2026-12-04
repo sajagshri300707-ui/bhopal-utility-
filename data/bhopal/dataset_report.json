@@ -1,0 +1,219 @@
+[
+  {
+    "source": "DataMeet",
+    "file": "Bhopal_wards.geojson",
+    "bytes": 1727478,
+    "name": "Bhopal_wards.geojson",
+    "featureCount": 86,
+    "geomTypes": {
+      "Polygon": 86
+    },
+    "sampleProps": [
+      "zone_officer_mobile",
+      "ward_officer",
+      "zone_officer",
+      "corporator",
+      "zone",
+      "Ward_Number",
+      "Name",
+      "corporator_mobile",
+      "population",
+      "ward_officer_mobile"
+    ]
+  },
+  {
+    "source": "DataMeet",
+    "file": "Planning_ Boundary_ 2031.geojson",
+    "bytes": 368826,
+    "name": "Planning_ Boundary_ 2031.geojson",
+    "featureCount": 1,
+    "geomTypes": {
+      "Polygon": 1
+    },
+    "sampleProps": [
+      "objectid",
+      "name",
+      "statename",
+      "state_code",
+      "city"
+    ]
+  },
+  {
+    "source": "DataMeet",
+    "file": "Readme.md",
+    "bytes": 810
+  },
+  {
+    "source": "DataMeet",
+    "file": "Ward Map of Bhopal.kml",
+    "bytes": 368288
+  },
+  {
+    "source": "DataMeet",
+    "file": "Ward_Offices.geojson",
+    "bytes": 13063,
+    "name": "Ward_Offices.geojson",
+    "featureCount": 85,
+    "geomTypes": {
+      "Point": 85
+    },
+    "sampleProps": [
+      "objectid",
+      "sn"
+    ]
+  },
+  {
+    "source": "DataMeet",
+    "file": "Zone_Boundary.geojson",
+    "bytes": 883036,
+    "name": "Zone_Boundary.geojson",
+    "featureCount": 19,
+    "geomTypes": {
+      "Polygon": 16,
+      "MultiPolygon": 3
+    },
+    "sampleProps": [
+      "objectid",
+      "zone_no",
+      "zone_officer_number",
+      "zone_officer_name"
+    ]
+  },
+  {
+    "source": "DataMeet",
+    "file": "Zone_Offices.geojson",
+    "bytes": 2979,
+    "name": "Zone_Offices.geojson",
+    "featureCount": 19,
+    "geomTypes": {
+      "Point": 19
+    },
+    "sampleProps": [
+      "objectid",
+      "sn"
+    ]
+  },
+  {
+    "source": "BharatViz Gist",
+    "file": "bhopal.geojson",
+    "bytes": 352156,
+    "name": "bhopal.geojson",
+    "featureCount": 86,
+    "geomTypes": {
+      "Polygon": 86
+    },
+    "sampleProps": [
+      "zone_officer_mobile",
+      "ward_officer",
+      "zone_officer",
+      "corporator",
+      "zone",
+      "Ward_Number",
+      "Name",
+      "corporator_mobile",
+      "population",
+      "ward_officer_mobile",
+      "ward_name",
+      "ward_number"
+    ]
+  },
+  {
+    "source": "OSM Overpass",
+    "file": "bhopal_water_bodies.geojson",
+    "bytes": 240549,
+    "name": "bhopal_water_bodies.geojson",
+    "featureCount": 205,
+    "geomTypes": {
+      "Polygon": 67,
+      "LineString": 138
+    },
+    "sampleProps": [
+      "osm_id",
+      "osm_type",
+      "addr:city",
+      "name",
+      "name:hi",
+      "natural",
+      "water",
+      "wikidata",
+      "wikipedia"
+    ]
+  },
+  {
+    "source": "OSM Overpass",
+    "file": "bhopal_major_roads.geojson",
+    "bytes": 971034,
+    "name": "bhopal_major_roads.geojson",
+    "featureCount": 1820,
+    "geomTypes": {
+      "LineString": 1820
+    },
+    "sampleProps": [
+      "osm_id",
+      "osm_type",
+      "highway",
+      "lanes",
+      "oneway",
+      "ref",
+      "source"
+    ]
+  },
+  {
+    "source": "OSM Overpass",
+    "file": "bhopal_utilities_and_civic.geojson",
+    "bytes": 209111,
+    "name": "bhopal_utilities_and_civic.geojson",
+    "featureCount": 559,
+    "geomTypes": {
+      "Point": 417,
+      "LineString": 137,
+      "Polygon": 5
+    },
+    "sampleProps": [
+      "osm_id",
+      "osm_type",
+      "internet_access",
+      "name",
+      "network",
+      "operator",
+      "public_transport",
+      "railway",
+      "ref",
+      "wikidata"
+    ]
+  },
+  {
+    "source": "OSM Overpass",
+    "file": "bhopal_core_streets.geojson",
+    "bytes": 2231907,
+    "name": "bhopal_core_streets.geojson",
+    "featureCount": 7004,
+    "geomTypes": {
+      "LineString": 7004
+    },
+    "sampleProps": [
+      "osm_id",
+      "osm_type",
+      "highway",
+      "lanes",
+      "oneway",
+      "ref",
+      "source"
+    ]
+  },
+  {
+    "source": "OSM Overpass",
+    "file": "bhopal_core_buildings.geojson",
+    "error": "HTTP 504 for https://maps.mail.ru/osm/tools/overpass/api/interpreter: <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:"
+  },
+  {
+    "source": "Open-Meteo DEM",
+    "error": "HTTP 429 for https://api.open-meteo.com/v1/elevation?latitude=23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.21692,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22205,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718,23.22718&longitude=77.3,77.30564,77.31128,77.31692,77.32256,77.32821,77.33385,77.33949,77.34513,77.35077,77.35641,77.36205,77.36769,77.37333,77.37897,77.38462,77.39026,77.3959,77.40154,77.40718,77.41282,77.41846,77.4241,77.42974,77.43538,77.44103,77.44667,77.45231,77.45795,77.46359,77.46923,77.47487,77.48051,77.48615,77.49179,77.49744,77.50308,77.50872,77.51436,77.52,77.3,77.30564,77.31128,77.31692,77.32256,77.32821,77.33385,77.33949,77.34513,77.35077,77.35641,77.36205,77.36769,77.37333,77.37897,77.38462,77.39026,77.3959,77.40154,77.40718,77.41282,77.41846,77.4241,77.42974,77.43538,77.44103,77.44667,77.45231,77.45795,77.46359,77.46923,77.47487,77.48051,77.48615,77.49179,77.49744,77.50308,77.50872,77.51436,77.52,77.3,77.30564,77.31128,77.31692,77.32256,77.32821,77.33385,77.33949,77.34513,77.35077,77.35641,77.36205,77.36769,77.37333,77.37897,77.38462,77.39026,77.3959,77.40154,77.40718: {\"error\":true,\"reason\":\"Minutely API request limit exceeded. Please try again in one minute.\"}"
+  },
+  {
+    "source": "Open-Meteo Archive",
+    "file": "bhopal_rainfall_2023_2026.json",
+    "bytes": 27107,
+    "days": 1430
+  }
+]

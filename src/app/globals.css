@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-charcoal: #080a0f;
+  --panel-bg: #14171e;
+  --panel-elevated: #1c202a;
+  --hairline: #2e333d;
+  --text-primary: #e5e7eb;
+  --text-muted: #9ca3af;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-charcoal);
+  color: var(--text-primary);
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.font-mono {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.cad-panel {
+  background-color: var(--panel-bg);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+}
+
+.cad-subpanel {
+  background-color: var(--panel-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #0d1017;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #363c48;
+  border-radius: 2px;
+}
+
+.cesium-widget-credits {
+  display: none !important;
+}
