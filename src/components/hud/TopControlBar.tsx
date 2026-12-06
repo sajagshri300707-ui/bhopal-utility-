@@ -80,7 +80,9 @@ export function TopControlBar() {
           className="cad-panel px-2.5 py-1 text-[12px] text-[#E5E7EB] focus:outline-none focus:border-[#4B5563]"
         >
           <option value="">Bhopal: All {meta?.wardsCovered || 86} Wards</option>
-          {(meta?.wards || []).map((w) => (
+          {Array.from(
+            new Map((meta?.wards || []).map((w) => [w.wardNumber, w])).values()
+          ).map((w) => (
             <option key={w.wardNumber} value={w.wardNumber}>
               Ward {w.wardNumber} — {w.name} ({w.segmentCount})
             </option>

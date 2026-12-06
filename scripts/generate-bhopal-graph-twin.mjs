@@ -1139,20 +1139,21 @@ for (let uIdx = 0; uIdx < utilityNames.length; uIdx++) {
 await fs.writeFile(path.join(OUT, 'twin_risers.json'), JSON.stringify({ risers: allRisers }));
 await fs.writeFile(path.join(OUT, 'twin_hubs.json'), JSON.stringify({ hubs: facilityHubs }));
 
-const wardSummaries = wardMeta
-  .map((w) => {
-    const wardSegs = allSegments.filter((s) => s[6] === w.wardNumber);
-    const avgRisk = wardSegs.length ? Math.round(wardSegs.reduce((a, s) => a + s[11], 0) / wardSegs.length) : 0;
-    return {
-      wardNumber: w.wardNumber,
-      name: w.name,
-      zone: w.zone,
-      center: w.center,
-      segmentCount: wardSegs.length,
-      avgRisk,
-    };
-  })
-  .sort((a, b) => a.wardNumber - b.wardNumber);
+const wardSummariesByNum = new Map();
+for (const w of wardMeta) {
+  if (wardSummariesByNum.has(w.wardNumber)) continue;
+  const wardSegs = allSegments.filter((s) => s[6] === w.wardNumber);
+  const avgRisk = wardSegs.length ? Math.round(wardSegs.reduce((a, s) => a + s[11], 0) / wardSegs.length) : 0;
+  wardSummariesByNum.set(w.wardNumber, {
+    wardNumber: w.wardNumber,
+    name: w.name,
+    zone: w.zone,
+    center: w.center,
+    segmentCount: wardSegs.length,
+    avgRisk,
+  });
+}
+const wardSummaries = Array.from(wardSummariesByNum.values()).sort((a, b) => a.wardNumber - b.wardNumber);
 
 const twinMeta = {
   seed: SEED,

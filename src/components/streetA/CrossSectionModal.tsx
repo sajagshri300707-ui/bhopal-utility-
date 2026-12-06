@@ -650,77 +650,207 @@ export function CrossSectionModal({
 
           {/* RIGHT: Detailed Technical Sidebar */}
           <div className="lg:col-span-5 p-3.5 space-y-3.5 overflow-y-auto custom-scrollbar bg-[#071124]">
-            {/* Soil, Groundwater & Inspection Timing */}
-            <div className="grid grid-cols-2 gap-2 p-2.5 rounded-[3px] border border-cyan-500/25 bg-[#0A1833]/75 text-[11px] font-mono">
-              <div>
-                <div className="text-cyan-400/75 text-[10px] uppercase">Soil Profile</div>
-                <div className="text-cyan-50 font-medium">{point.soilType}</div>
+            {/* Point Classification & Inspection Status */}
+            <div className="p-2.5 rounded-[3px] border border-cyan-500/30 bg-gradient-to-br from-[#0A1833]/90 to-[#071124]/95 text-[11px]">
+              <div className="flex items-center justify-between mb-2">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-cyan-300/80">Point Classification</div>
+                <span className={`px-2 py-0.5 rounded-[2px] text-[9px] font-bold uppercase border ${
+                  point.kind === 'manhole' ? 'border-purple-500/50 text-purple-200 bg-purple-950/40' :
+                  point.kind === 'crossing' ? 'border-red-500/50 text-red-200 bg-red-950/40' :
+                  point.kind === 'junction' ? 'border-blue-500/50 text-blue-200 bg-blue-950/40' :
+                  point.kind === 'valve' ? 'border-emerald-500/50 text-emerald-200 bg-emerald-950/40' :
+                  'border-amber-500/50 text-amber-200 bg-amber-950/40'
+                }`}>
+                  {point.kind}
+                </span>
               </div>
-              <div>
-                <div className="text-cyan-400/75 text-[10px] uppercase">Groundwater Level</div>
-                <div className="text-cyan-200 font-semibold">{point.groundwaterLevelM.toFixed(1)} m BGL</div>
-              </div>
-              <div>
-                <div className="text-cyan-400/75 text-[10px] uppercase">Last Inspection</div>
-                <div className="text-slate-200">{point.lastInspection}</div>
-              </div>
-              <div>
-                <div className="text-cyan-400/75 text-[10px] uppercase">Next Inspection Due</div>
-                <div className="text-amber-300 font-semibold">{point.nextInspectionDue}</div>
+              <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                <div>
+                  <span className="text-cyan-400/70">Primary Utility:</span>
+                  <div className="mt-0.5 flex items-center gap-1">
+                    <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: UTILITY_CONFIG[point.primaryUtility].hex }} />
+                    <span className="text-cyan-50 font-semibold">{UTILITY_CONFIG[point.primaryUtility].label}</span>
+                  </div>
+                </div>
+                <div>
+                  <span className="text-cyan-400/70">Utilities Present:</span>
+                  <div className="text-cyan-200 font-semibold mt-0.5">{point.utilitiesPresent.length} Networks</div>
+                </div>
               </div>
             </div>
 
+            {/* Soil, Groundwater & Geological Strata */}
+            <div className="p-2.5 rounded-[3px] border border-cyan-500/25 bg-[#0A1833]/75 text-[11px]">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-cyan-300/80 mb-2">Geological Profile</div>
+              <div className="space-y-2">
+                <div>
+                  <div className="text-cyan-400/75 text-[10px] uppercase mb-0.5">Soil Classification</div>
+                  <div className="text-cyan-50 font-medium text-[10px] leading-tight">{point.soilType}</div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="text-cyan-400/75 text-[9px] uppercase">Groundwater</div>
+                    <div className="text-cyan-200 font-semibold">{point.groundwaterLevelM.toFixed(2)} m BGL</div>
+                  </div>
+                  <div>
+                    <div className="text-cyan-400/75 text-[9px] uppercase">Bedrock</div>
+                    <div className="text-slate-200 font-semibold">{point.bedrockDepthM.toFixed(2)} m BGL</div>
+                  </div>
+                </div>
+                <div className="pt-1.5 border-t border-cyan-500/15">
+                  <div className="text-cyan-400/75 text-[9px] uppercase mb-1">Pavement Strata (m BGL)</div>
+                  <div className="grid grid-cols-4 gap-1 text-[9px] font-mono">
+                    <div className="bg-[#050D1E] border border-cyan-500/20 rounded-[2px] p-1 text-center">
+                      <div className="text-slate-400">Asph</div>
+                      <div className="text-cyan-100 font-bold">{point.strata.asphaltEndM.toFixed(2)}</div>
+                    </div>
+                    <div className="bg-[#050D1E] border border-cyan-500/20 rounded-[2px] p-1 text-center">
+                      <div className="text-slate-400">Base</div>
+                      <div className="text-cyan-100 font-bold">{point.strata.baseCourseEndM.toFixed(2)}</div>
+                    </div>
+                    <div className="bg-[#050D1E] border border-cyan-500/20 rounded-[2px] p-1 text-center">
+                      <div className="text-slate-400">Sub</div>
+                      <div className="text-cyan-100 font-bold">{point.strata.subBaseEndM.toFixed(2)}</div>
+                    </div>
+                    <div className="bg-[#050D1E] border border-cyan-500/20 rounded-[2px] p-1 text-center">
+                      <div className="text-slate-400">Soil</div>
+                      <div className="text-cyan-100 font-bold">{point.strata.soilEndM.toFixed(2)}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Inspection Schedule */}
+            <div className="grid grid-cols-2 gap-2 p-2.5 rounded-[3px] border border-amber-500/30 bg-amber-950/15 text-[11px] font-mono">
+              <div>
+                <div className="text-amber-400/75 text-[10px] uppercase">Last Inspection</div>
+                <div className="text-slate-200 font-semibold">{point.lastInspection}</div>
+              </div>
+              <div>
+                <div className="text-amber-400/75 text-[10px] uppercase">Next Inspection Due</div>
+                <div className="text-amber-300 font-bold">{point.nextInspectionDue}</div>
+              </div>
+            </div>
+
+            {/* Manhole Technical Specification (if applicable) */}
+            {point.manhole && (
+              <div className="p-2.5 rounded-[3px] border border-purple-500/30 bg-purple-950/20 text-[11px]">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-purple-300/90 mb-2 flex items-center gap-1.5">
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+                  Manhole Chamber Specifications
+                </div>
+                <div className="space-y-1.5 text-[10px] font-mono">
+                  <div className="flex justify-between">
+                    <span className="text-purple-300/70">Chamber Type:</span>
+                    <span className="text-purple-100 font-semibold">{point.manhole.label}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-purple-300/70">Internal Diameter:</span>
+                    <span className="text-purple-100 font-semibold">{point.manhole.chamberDiameterMm} mm</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-purple-300/70">Cover Elevation:</span>
+                    <span className="text-purple-100 font-semibold">{point.manhole.coverElevationM.toFixed(2)} m</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-purple-300/70">Invert Depth:</span>
+                    <span className="text-purple-100 font-semibold">{point.manhole.invertDepthM.toFixed(2)} m BGL</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-purple-300/70">Rung Spacing:</span>
+                    <span className="text-purple-100 font-semibold">{point.manhole.rungSpacingMm} mm</span>
+                  </div>
+                  <div className="pt-1.5 border-t border-purple-500/20">
+                    <span className="text-purple-300/70">Condition Assessment:</span>
+                    <div className="text-purple-100 mt-0.5 leading-tight">{point.manhole.condition}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Utility Attributes Table (One row per utility at this point) */}
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300 mb-1.5">
-                Utilities at {point.id} ({visiblePipes.length}/{point.pipes.length} shown)
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                  Asset Inventory · {point.id}
+                </div>
+                <div className="text-[10px] font-mono text-cyan-400/70">
+                  {visiblePipes.length}/{point.pipes.length} visible
+                </div>
               </div>
-              <div className="overflow-x-auto border border-cyan-500/25 rounded-[3px]">
-                <table className="w-full text-left border-collapse text-[11px]">
-                  <thead className="bg-[#0B1B3A] font-mono text-[10px] text-cyan-300/80 uppercase">
+              <div className="overflow-x-auto border border-cyan-500/25 rounded-[3px] bg-[#040B1A]/60">
+                <table className="w-full text-left border-collapse text-[10px]">
+                  <thead className="bg-[#0B1B3A] font-mono text-[9px] text-cyan-300/80 uppercase sticky top-0">
                     <tr>
-                      <th className="p-1.5 border-b border-cyan-500/20">Type</th>
-                      <th className="p-1.5 border-b border-cyan-500/20">Material</th>
-                      <th className="p-1.5 border-b border-cyan-500/20">Ø / Z</th>
-                      <th className="p-1.5 border-b border-cyan-500/20">Year · Agency</th>
+                      <th className="p-1.5 border-b border-cyan-500/20">Asset ID · Type</th>
+                      <th className="p-1.5 border-b border-cyan-500/20">Material · Spec</th>
+                      <th className="p-1.5 border-b border-cyan-500/20">Ø · Position</th>
+                      <th className="p-1.5 border-b border-cyan-500/20">Install · Owner</th>
                       <th className="p-1.5 border-b border-cyan-500/20">Rating · Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-cyan-500/15">
-                    {point.pipes.map((p) => {
+                  <tbody className="divide-y divide-cyan-500/10">
+                    {point.pipes.map((p, idx) => {
                       const cfg = UTILITY_CONFIG[p.utility];
                       const hidden = !visibleUtilities[p.utility];
+                      const age = 2026 - p.installYear;
+                      const coverM = p.depthM < 0 ? Math.abs(p.depthM) - (p.diameterMm / 2000) : 0;
+                      const clearanceM = p.depthM >= 0 ? p.depthM - (p.diameterMm / 2000) : 0;
+                      
                       return (
-                        <tr key={p.id} className={hidden ? 'opacity-35 bg-[#050C1B]' : 'hover:bg-[#0B1B3A]/50'}>
-                          <td className="p-1.5 font-medium whitespace-nowrap">
-                            <span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: cfg.hex }} />
-                            <span className="text-cyan-50">{cfg.label}</span>
-                            <div className="text-[10px] font-mono text-slate-400">{p.id}</div>
-                          </td>
-                          <td className="p-1.5 text-slate-200">{p.material}</td>
-                          <td className="p-1.5 font-mono text-cyan-100 whitespace-nowrap">
-                            {p.diameterMm}mm
-                            <div className="text-[10px] text-slate-400">
-                              {p.depthM >= 0 ? `+${p.depthM.toFixed(2)}m OH` : `${p.depthM.toFixed(2)}m BGL`}
+                        <tr key={p.id} className={hidden ? 'opacity-30 bg-[#050C1B]' : 'hover:bg-[#0B1B3A]/60 transition-colors'}>
+                          <td className="p-1.5 font-medium">
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cfg.hex, boxShadow: `0 0 6px ${cfg.hex}` }} />
+                              <div>
+                                <div className="text-cyan-50 font-semibold leading-tight">{cfg.label}</div>
+                                <div className="text-[9px] font-mono text-slate-400">{p.id}</div>
+                              </div>
                             </div>
                           </td>
-                          <td className="p-1.5 text-slate-300">
-                            <span className="font-mono">{p.installYear}</span>
-                            <div className="text-[10px] text-slate-400 truncate max-w-[110px]">{p.owner}</div>
+                          <td className="p-1.5">
+                            <div className="text-slate-200 font-medium">{p.material}</div>
+                            <div className="text-[9px] text-slate-400">{p.label}</div>
+                          </td>
+                          <td className="p-1.5 font-mono">
+                            <div className="text-cyan-100 font-bold">Ø{p.diameterMm}mm</div>
+                            <div className="text-[9px] leading-tight">
+                              <div className={p.depthM >= 0 ? 'text-sky-300' : 'text-blue-300'}>
+                                {p.depthM >= 0 ? `+${p.depthM.toFixed(2)}m OH` : `${p.depthM.toFixed(2)}m BGL`}
+                              </div>
+                              <div className="text-slate-400">
+                                X: {p.lateralOffsetM >= 0 ? '+' : ''}{p.lateralOffsetM.toFixed(2)}m
+                              </div>
+                              {p.depthM < 0 && (
+                                <div className="text-cyan-300">Cov: {coverM.toFixed(2)}m</div>
+                              )}
+                              {p.depthM >= 0 && (
+                                <div className="text-amber-300">Clr: {clearanceM.toFixed(2)}m</div>
+                              )}
+                            </div>
                           </td>
                           <td className="p-1.5">
-                            <div className="font-mono text-cyan-200 text-[10px]">{p.rating}</div>
+                            <div className="text-slate-300 font-mono font-semibold">{p.installYear}</div>
+                            <div className="text-[9px] text-slate-400">{age} years old</div>
+                            <div className="text-[9px] text-slate-500 truncate max-w-[100px]">{p.owner}</div>
+                          </td>
+                          <td className="p-1.5">
+                            <div className="font-mono text-cyan-200 text-[9px] font-semibold mb-0.5">{p.rating}</div>
                             <span
-                              className={`inline-block mt-0.5 px-1.5 py-0.2 rounded-[2px] text-[9px] font-mono uppercase border ${
+                              className={`inline-block px-1.5 py-0.5 rounded-[2px] text-[8px] font-mono uppercase font-bold border ${
                                 p.status === 'active'
-                                  ? 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10'
+                                  ? 'border-emerald-500/50 text-emerald-200 bg-emerald-500/15'
                                   : p.status === 'planned'
-                                  ? 'border-cyan-400/40 text-cyan-300 bg-cyan-500/10'
-                                  : 'border-amber-500/40 text-amber-300 bg-amber-500/10'
+                                  ? 'border-cyan-400/50 text-cyan-200 bg-cyan-500/15'
+                                  : 'border-amber-500/50 text-amber-200 bg-amber-500/15'
                               }`}
                             >
                               {p.status}
                             </span>
+                            {p.note && (
+                              <div className="text-[8px] text-slate-400 mt-0.5 italic">{p.note}</div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -732,66 +862,128 @@ export function CrossSectionModal({
 
             {/* Clearance Checks (Pass / Violation Badges) */}
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300 mb-1.5">
-                Clearance Checks
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                  Proximity & Clearance Analysis
+                </div>
+                {point.clearances.length > 0 && (
+                  <div className="flex items-center gap-1 text-[9px] font-mono">
+                    <span className="text-emerald-400">
+                      {point.clearances.filter(c => c.passed).length} Pass
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className="text-red-400">
+                      {point.clearances.filter(c => !c.passed).length} Fail
+                    </span>
+                  </div>
+                )}
               </div>
               {point.clearances.length === 0 ? (
-                <div className="p-2 rounded-[3px] border border-cyan-500/20 bg-[#0A1833]/60 text-[11px] text-slate-300">
-                  Single utility corridor — no adjacent utility proximity crossings recorded.
+                <div className="p-2.5 rounded-[3px] border border-cyan-500/20 bg-[#0A1833]/60 text-[10px] text-slate-300">
+                  <div className="font-mono text-cyan-400/80 mb-1">✓ Single-Utility Corridor</div>
+                  <div className="text-[9px] leading-relaxed">
+                    No adjacent utility proximity crossings recorded at this inspection point. Standard minimum separation distances do not apply.
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {point.clearances.map((c) => (
-                    <div
-                      key={c.id}
-                      className={`p-2 rounded-[3px] border text-[11px] flex items-start justify-between gap-2 ${
-                        c.passed
-                          ? 'border-emerald-500/35 bg-emerald-950/20'
-                          : 'border-red-500/60 bg-red-950/30'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {c.passed ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <div className="font-medium text-cyan-50">{c.pairLabel}</div>
-                          <div className="text-[10px] text-slate-300">{c.note}</div>
-                        </div>
-                      </div>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[10px] font-bold shrink-0 ${
-                          c.passed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/25 text-red-300'
+                  {point.clearances.map((c, idx) => {
+                    const cfgA = UTILITY_CONFIG[c.utilityA];
+                    const cfgB = UTILITY_CONFIG[c.utilityB];
+                    const exceedance = c.actualM - c.requiredMinM;
+                    const margin = ((exceedance / c.requiredMinM) * 100).toFixed(0);
+                    
+                    return (
+                      <div
+                        key={c.id}
+                        className={`p-2 rounded-[3px] border text-[10px] ${
+                          c.passed
+                            ? 'border-emerald-500/40 bg-emerald-950/25'
+                            : 'border-red-500/70 bg-red-950/40'
                         }`}
                       >
-                        {c.passed ? 'PASS' : 'VIOLATION'}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex items-start gap-2">
+                            {c.passed ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 animate-pulse" />
+                            )}
+                            <div>
+                              <div className="font-semibold text-cyan-50 leading-tight mb-0.5">{c.pairLabel}</div>
+                              <div className="text-[9px] text-slate-300 leading-tight">{c.note}</div>
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-[2px] font-mono text-[9px] font-bold shrink-0 border ${
+                              c.passed ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50' : 'bg-red-500/30 text-red-100 border-red-400/70'
+                            }`}
+                          >
+                            {c.passed ? 'COMPLIANT' : 'VIOLATION'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5 mt-2 pt-1.5 border-t border-current/15 font-mono text-[9px]">
+                          <div className={c.passed ? 'text-emerald-300/80' : 'text-red-300/80'}>
+                            <div className="text-[8px] opacity-70">Actual</div>
+                            <div className="font-bold">{c.actualM.toFixed(3)} m</div>
+                          </div>
+                          <div className={c.passed ? 'text-emerald-300/80' : 'text-red-300/80'}>
+                            <div className="text-[8px] opacity-70">Required Min</div>
+                            <div className="font-bold">{c.requiredMinM.toFixed(3)} m</div>
+                          </div>
+                          <div className={c.passed ? 'text-emerald-300/80' : 'text-red-300/80'}>
+                            <div className="text-[8px] opacity-70">{c.passed ? 'Margin' : 'Deficit'}</div>
+                            <div className="font-bold">
+                              {c.passed ? `+${Math.abs(exceedance).toFixed(3)} m` : `${exceedance.toFixed(3)} m`}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             {/* Engineering Risk Notes */}
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300 mb-1.5">
-                Risk & Field Notes
+              <div className="flex items-center gap-2 mb-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                  Field Observations & Risk Assessment
+                </div>
+                <span className="px-1.5 py-0.5 rounded-[2px] text-[8px] font-mono font-bold bg-slate-700 text-slate-200 border border-slate-600">
+                  {point.riskNotes.length} NOTES
+                </span>
               </div>
-              <ul className="space-y-1">
+              <ul className="space-y-1.5">
                 {point.riskNotes.map((note, idx) => {
-                  const isCrit = /violation|below|critical/i.test(note);
+                  const isCritical = /violation|below|critical|failed|unsafe/i.test(note);
+                  const isWarning = /monitor|inspect|minor|check|review/i.test(note) && !isCritical;
+                  const isInfo = !isCritical && !isWarning;
+                  
                   return (
                     <li
                       key={idx}
-                      className={`px-2.5 py-1.5 rounded-[2px] border text-[11px] ${
-                        isCrit
-                          ? 'border-red-500/50 bg-red-950/25 text-red-200'
-                          : 'border-cyan-500/20 bg-[#0A1833]/60 text-slate-200'
+                      className={`px-2.5 py-2 rounded-[3px] border text-[10px] leading-relaxed ${
+                        isCritical
+                          ? 'border-red-500/60 bg-red-950/30 text-red-100'
+                          : isWarning
+                          ? 'border-amber-500/50 bg-amber-950/25 text-amber-100'
+                          : 'border-cyan-500/25 bg-[#0A1833]/70 text-slate-200'
                       }`}
                     >
-                      {note}
+                      <div className="flex items-start gap-2">
+                        <span className={`inline-block shrink-0 mt-0.5 w-1.5 h-1.5 rounded-full ${
+                          isCritical ? 'bg-red-400 animate-pulse' : isWarning ? 'bg-amber-400' : 'bg-cyan-400'
+                        }`}></span>
+                        <div>
+                          <div className="font-medium mb-0.5">
+                            {isCritical && <span className="text-red-300 font-bold uppercase text-[8px] mr-1.5">[CRITICAL]</span>}
+                            {isWarning && <span className="text-amber-300 font-bold uppercase text-[8px] mr-1.5">[CAUTION]</span>}
+                            {note}
+                          </div>
+                        </div>
+                      </div>
                     </li>
                   );
                 })}
@@ -800,36 +992,68 @@ export function CrossSectionModal({
 
             {/* Attached Documents & Photos (Placeholder Thumbnails) */}
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300 mb-1.5">
-                Attached Field Photos &amp; CAD Docs
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                  Engineering Documentation
+                </div>
+                <div className="text-[9px] font-mono text-cyan-400/70">
+                  {point.attachments.length} files
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {point.attachments.map((doc) => (
-                  <button
-                    key={doc.id}
-                    onClick={() => setPreviewDoc(previewDoc?.id === doc.id ? null : doc)}
-                    className="p-2 rounded-[3px] border border-cyan-500/30 bg-[#08152C] hover:border-cyan-300 text-left transition-colors"
-                  >
-                    <div className="h-12 mb-1.5 rounded-[2px] bg-[#040B1A] border border-cyan-500/20 flex items-center justify-center">
-                      {doc.kind === 'photo' || doc.kind === 'gpr' ? (
-                        <ImageIcon className="w-5 h-5 text-cyan-400/75" />
-                      ) : (
-                        <FileText className="w-5 h-5 text-cyan-400/75" />
-                      )}
-                    </div>
-                    <div className="text-[10px] font-medium text-cyan-50 truncate">{doc.title}</div>
-                    <div className="text-[9px] font-mono text-cyan-300/70 truncate">{doc.code}</div>
-                  </button>
-                ))}
+                {point.attachments.map((doc) => {
+                  const iconColor = doc.kind === 'photo' ? 'text-blue-400' : 
+                                   doc.kind === 'gpr' ? 'text-purple-400' : 
+                                   doc.kind === 'cad' ? 'text-green-400' : 'text-amber-400';
+                  const bgColor = doc.kind === 'photo' ? 'bg-blue-950/30 border-blue-500/30' : 
+                                 doc.kind === 'gpr' ? 'bg-purple-950/30 border-purple-500/30' : 
+                                 doc.kind === 'cad' ? 'bg-green-950/30 border-green-500/30' : 'bg-amber-950/30 border-amber-500/30';
+                  
+                  return (
+                    <button
+                      key={doc.id}
+                      onClick={() => setPreviewDoc(previewDoc?.id === doc.id ? null : doc)}
+                      className={`p-2 rounded-[3px] border hover:border-cyan-400 text-left transition-all ${
+                        previewDoc?.id === doc.id ? 'border-cyan-400 bg-cyan-950/30' : `${bgColor} hover:scale-105`
+                      }`}
+                    >
+                      <div className={`h-12 mb-1.5 rounded-[2px] border flex items-center justify-center ${
+                        previewDoc?.id === doc.id ? 'border-cyan-400/40 bg-cyan-950/40' : 'border-current/20 bg-[#040B1A]'
+                      }`}>
+                        {doc.kind === 'photo' || doc.kind === 'gpr' ? (
+                          <ImageIcon className={`w-5 h-5 ${iconColor}`} />
+                        ) : (
+                          <FileText className={`w-5 h-5 ${iconColor}`} />
+                        )}
+                      </div>
+                      <div className="text-[9px] font-semibold text-cyan-50 truncate leading-tight mb-0.5">{doc.title}</div>
+                      <div className="text-[8px] font-mono text-cyan-300/70 truncate">{doc.code}</div>
+                      <div className="text-[8px] text-slate-400 mt-0.5">
+                        <span className="uppercase font-bold">{doc.kind}</span> · {doc.date}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               {previewDoc && (
-                <div className="mt-2 p-2.5 rounded-[3px] border border-cyan-400/45 bg-[#050E20] text-[11px] font-mono flex items-center justify-between">
-                  <div>
-                    <span className="text-cyan-300">{previewDoc.code}</span> · {previewDoc.title} ({previewDoc.date})
+                <div className="mt-2.5 p-2.5 rounded-[3px] border border-cyan-400/50 bg-[#050E20] text-[10px] font-mono">
+                  <div className="flex items-start justify-between gap-2 mb-1.5">
+                    <div>
+                      <div className="text-cyan-300 font-bold">{previewDoc.code}</div>
+                      <div className="text-slate-200 text-[9px] mt-0.5">{previewDoc.title}</div>
+                    </div>
+                    <button 
+                      onClick={() => setPreviewDoc(null)} 
+                      className="text-slate-400 hover:text-cyan-100 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <button onClick={() => setPreviewDoc(null)} className="text-slate-400 hover:text-cyan-100">
-                    Hide
-                  </button>
+                  <div className="flex items-center gap-2 text-[9px] text-slate-400">
+                    <span className="uppercase font-bold px-1.5 py-0.5 rounded-[2px] bg-slate-800 text-slate-300">{previewDoc.kind}</span>
+                    <span>·</span>
+                    <span>{previewDoc.date}</span>
+                  </div>
                 </div>
               )}
             </div>

@@ -1,6 +1,6 @@
 import React from 'react';
-import { TerraLensLanding } from '@/components/landing/TerraLensLanding';
+import { TerraLensLandingPro } from '@/components/landing/TerraLensLandingPro';
 
 export default function HomePage() {
-  return <TerraLensLanding />;
+  return <TerraLensLandingPro />;
 }
