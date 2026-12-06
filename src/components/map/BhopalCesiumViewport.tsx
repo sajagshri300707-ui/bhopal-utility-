@@ -51,6 +51,7 @@ interface DepthBin {
   utility: UtilityLayer;
   binMeanDepthM: number;
   widthPx: number;
+  pipeRadiusM: number; // > 0 => 3D extruded cylindrical pipe; 0 => thin overhead cable wire
   isTrunk: boolean;
   match: (seg: UndergroundSegment) => boolean;
 }
@@ -60,7 +61,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'electricity_low',
     utility: 'electricity',
     binMeanDepthM: 5.05,
-    widthPx: 3.0,
+    widthPx: 2.3,
+    pipeRadiusM: 0,
     isTrunk: false,
     match: (s) => s.meanDepthM <= 5.5,
   },
@@ -68,7 +70,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'electricity_mid',
     utility: 'electricity',
     binMeanDepthM: 5.9,
-    widthPx: 3.4,
+    widthPx: 2.9,
+    pipeRadiusM: 0,
     isTrunk: false,
     match: (s) => s.meanDepthM > 5.5 && s.meanDepthM <= 6.35,
   },
@@ -76,7 +79,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'electricity_high',
     utility: 'electricity',
     binMeanDepthM: 6.75,
-    widthPx: 4.0,
+    widthPx: 3.6,
+    pipeRadiusM: 0,
     isTrunk: true,
     match: (s) => s.meanDepthM > 6.35,
   },
@@ -84,7 +88,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'telecom_low',
     utility: 'telecom',
     binMeanDepthM: 3.55,
-    widthPx: 2.6,
+    widthPx: 2.0,
+    pipeRadiusM: 0,
     isTrunk: false,
     match: (s) => s.meanDepthM <= 3.95,
   },
@@ -92,7 +97,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'telecom_high',
     utility: 'telecom',
     binMeanDepthM: 4.35,
-    widthPx: 3.2,
+    widthPx: 2.6,
+    pipeRadiusM: 0,
     isTrunk: true,
     match: (s) => s.meanDepthM > 3.95,
   },
@@ -100,7 +106,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'gas_branch',
     utility: 'gas',
     binMeanDepthM: -1.15,
-    widthPx: 3.4,
+    widthPx: 5.0,
+    pipeRadiusM: 0.85,
     isTrunk: false,
     match: (s) => s.meanDepthM > -1.35,
   },
@@ -108,7 +115,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'gas_main',
     utility: 'gas',
     binMeanDepthM: -1.48,
-    widthPx: 4.2,
+    widthPx: 7.5,
+    pipeRadiusM: 1.35,
     isTrunk: true,
     match: (s) => s.meanDepthM <= -1.35,
   },
@@ -116,7 +124,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'water_shallow',
     utility: 'water',
     binMeanDepthM: -1.5,
-    widthPx: 3.8,
+    widthPx: 5.2,
+    pipeRadiusM: 0.95,
     isTrunk: false,
     match: (s) => s.meanDepthM > -1.85,
   },
@@ -124,7 +133,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'water_mid',
     utility: 'water',
     binMeanDepthM: -2.2,
-    widthPx: 4.6,
+    widthPx: 8.2,
+    pipeRadiusM: 1.45,
     isTrunk: false,
     match: (s) => s.meanDepthM <= -1.85 && s.meanDepthM > -2.65,
   },
@@ -132,7 +142,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'water_trunk',
     utility: 'water',
     binMeanDepthM: -3.35,
-    widthPx: 6.8,
+    widthPx: 12.0,
+    pipeRadiusM: 2.3,
     isTrunk: true,
     match: (s) => s.meanDepthM <= -2.65,
   },
@@ -140,7 +151,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'sewage_upper',
     utility: 'sewage',
     binMeanDepthM: -2.45,
-    widthPx: 4.4,
+    widthPx: 6.5,
+    pipeRadiusM: 1.15,
     isTrunk: false,
     match: (s) => s.meanDepthM > -3.2,
   },
@@ -148,7 +160,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'sewage_mid',
     utility: 'sewage',
     binMeanDepthM: -3.9,
-    widthPx: 5.6,
+    widthPx: 10.0,
+    pipeRadiusM: 1.9,
     isTrunk: true,
     match: (s) => s.meanDepthM <= -3.2 && s.meanDepthM > -4.8,
   },
@@ -156,7 +169,8 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'sewage_deep',
     utility: 'sewage',
     binMeanDepthM: -5.5,
-    widthPx: 6.8,
+    widthPx: 13.0,
+    pipeRadiusM: 2.5,
     isTrunk: true,
     match: (s) => s.meanDepthM <= -4.8 && s.meanDepthM > -6.3,
   },
@@ -164,11 +178,21 @@ const DEPTH_BINS: DepthBin[] = [
     label: 'sewage_outfall',
     utility: 'sewage',
     binMeanDepthM: -7.1,
-    widthPx: 7.8,
+    widthPx: 16.0,
+    pipeRadiusM: 3.2,
     isTrunk: true,
     match: (s) => s.meanDepthM <= -6.3,
   },
 ];
+
+function buildPipeCircleShape(Cesium: typeof CesiumType, radiusM: number, sides = 8): CesiumType.Cartesian2[] {
+  const shape: CesiumType.Cartesian2[] = [];
+  for (let i = 0; i < sides; i++) {
+    const angle = (i / sides) * Math.PI * 2;
+    shape.push(new Cesium.Cartesian2(radiusM * Math.cos(angle), radiusM * Math.sin(angle)));
+  }
+  return shape;
+}
 
 interface BuiltBinHandle {
   bin: DepthBin;
@@ -323,9 +347,15 @@ export function BhopalCesiumViewport() {
           })
           .catch(() => {});
 
-        // Compute radial local-Up normal at Bhopal center for crisp vertical exaggeration matrix
+        // Compute radial local-Up normal at Bhopal center for crisp vertical exaggeration matrix & overhead cylindrical pipe lighting
         const centerPos = Cesium.Cartesian3.fromDegrees(BHOPAL_CENTER_LON, BHOPAL_CENTER_LAT, 0);
-        bhopalUpVecRef.current = Cesium.Cartesian3.normalize(centerPos, new Cesium.Cartesian3());
+        const upVec = Cesium.Cartesian3.normalize(centerPos, new Cesium.Cartesian3());
+        bhopalUpVecRef.current = upVec;
+        const lightDir = Cesium.Cartesian3.normalize(
+          new Cesium.Cartesian3(-upVec.x - 0.35, -upVec.y - 0.25, -upVec.z + 0.15),
+          new Cesium.Cartesian3()
+        );
+        scene.light = new Cesium.DirectionalLight({ direction: lightDir, intensity: 2.1 });
 
         // Camera starts tilted at 50 degrees looking down through translucent ground
         viewer.camera.lookAt(
@@ -395,7 +425,7 @@ export function BhopalCesiumViewport() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2. Mount streamed utilities into batched GPU PolylineGlow Web-Worker Primitives
+  // 2. Mount streamed utilities: real 3D cylindrical PolylineVolumeGeometry pipes for buried conduits, crisp PolylineOutline cables overhead
   useEffect(() => {
     const viewer = viewerRef.current;
     const Cesium = cesiumModRef.current;
@@ -423,40 +453,91 @@ export function BhopalCesiumViewport() {
 
         const prims: CesiumType.Primitive[] = [];
         const mats: CesiumType.Material[] = [];
+        const isPipe3D = bin.pipeRadiusM > 0;
+        const chunkSize = isPipe3D ? 4500 : CHUNK_LIMIT;
+        const pipeShape = isPipe3D ? buildPipeCircleShape(Cesium, bin.pipeRadiusM, 8) : null;
 
-        for (let start = 0; start < matched.length; start += CHUNK_LIMIT) {
-          const slice = matched.slice(start, start + CHUNK_LIMIT);
+        for (let start = 0; start < matched.length; start += chunkSize) {
+          const slice = matched.slice(start, start + chunkSize);
           const instances: CesiumType.GeometryInstance[] = [];
           for (const seg of slice) {
             const pts = seg.pts3D;
             if (pts.length < 6) continue;
-            instances.push(
-              new Cesium.GeometryInstance({
-                id: seg.id,
-                geometry: new Cesium.PolylineGeometry({
-                  positions: Cesium.Cartesian3.fromDegreesArrayHeights(pts),
-                  width: seg.isTrunk ? bin.widthPx + 1.4 : bin.widthPx,
-                  arcType: Cesium.ArcType.NONE,
-                  vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
-                }),
-              })
-            );
+            if (isPipe3D && pipeShape) {
+              instances.push(
+                new Cesium.GeometryInstance({
+                  id: seg.id,
+                  geometry: new Cesium.PolylineVolumeGeometry({
+                    polylinePositions: Cesium.Cartesian3.fromDegreesArrayHeights(pts),
+                    shapePositions: pipeShape,
+                    cornerType: Cesium.CornerType.MITERED,
+                    vertexFormat: Cesium.MaterialAppearance.MaterialSupport.BASIC.vertexFormat,
+                  }),
+                })
+              );
+            } else {
+              instances.push(
+                new Cesium.GeometryInstance({
+                  id: seg.id,
+                  geometry: new Cesium.PolylineGeometry({
+                    positions: Cesium.Cartesian3.fromDegreesArrayHeights(pts),
+                    width: seg.isTrunk ? bin.widthPx + 0.8 : bin.widthPx,
+                    arcType: Cesium.ArcType.NONE,
+                    vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+                  }),
+                })
+              );
+            }
           }
           if (instances.length === 0) continue;
 
-          // Keep glowPower tight (0.08-0.12) so vivid utility color stays dominant without washing out to white
-          const glowMat = Cesium.Material.fromType('PolylineGlow', {
-            glowPower: bin.isTrunk ? 0.12 : 0.08,
-            taperPower: 1.0,
-            color: baseColor.withAlpha(computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map')),
-          });
+          const sliceAlpha = computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map');
+          const mat = isPipe3D
+            ? new Cesium.Material({
+                fabric: {
+                  type: 'PipeCylinder',
+                  uniforms: {
+                    color: baseColor.withAlpha(Math.min(0.96, sliceAlpha + 0.16)),
+                  },
+                  source: `
+                    uniform vec4 color;
+                    czm_material czm_getMaterial(czm_materialInput materialInput) {
+                      czm_material m = czm_getDefaultMaterial(materialInput);
+                      vec3 N = normalize(materialInput.normalEC);
+                      vec3 V = normalize(materialInput.positionToEyeEC);
+                      float facing = clamp(abs(dot(N, V)), 0.0, 1.0);
+                      float rim = 0.38 + 0.62 * facing;
+                      float sheen = pow(facing, 3.0) * 0.34;
+                      m.diffuse = color.rgb * rim + mix(color.rgb, vec3(1.0), 0.35) * sheen;
+                      m.emission = color.rgb * (0.28 * rim + sheen * 0.35);
+                      m.specular = 0.32;
+                      m.shininess = 24.0;
+                      m.alpha = color.a;
+                      return m;
+                    }
+                  `,
+                },
+              })
+            : Cesium.Material.fromType('PolylineOutline', {
+                color: baseColor.withAlpha(sliceAlpha),
+                outlineColor: Cesium.Color.fromCssColorString('#0B1220').withAlpha(sliceAlpha * 0.72),
+                outlineWidth: 1.0,
+              });
 
           const prim = new Cesium.Primitive({
             geometryInstances: instances,
-            appearance: new Cesium.PolylineMaterialAppearance({
-              translucent: true,
-              material: glowMat,
-            }),
+            appearance: isPipe3D
+              ? new Cesium.MaterialAppearance({
+                  materialSupport: Cesium.MaterialAppearance.MaterialSupport.BASIC,
+                  translucent: true,
+                  flat: false,
+                  faceForward: true,
+                  material: mat,
+                })
+              : new Cesium.PolylineMaterialAppearance({
+                  translucent: true,
+                  material: mat,
+                }),
             asynchronous: true,
             modelMatrix,
             show: visibleUtilities[u],
@@ -464,7 +545,7 @@ export function BhopalCesiumViewport() {
 
           viewer.scene.primitives.add(prim);
           prims.push(prim);
-          mats.push(glowMat);
+          mats.push(mat);
         }
 
         builtBinsRef.current.push({ bin, primitives: prims, materials: mats, baseHex: uHex });
@@ -486,7 +567,8 @@ export function BhopalCesiumViewport() {
       const { bin, primitives, materials, baseHex } = handle;
       const isShown = visibleUtilities[bin.utility];
       const alpha = computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map');
-      const color = Cesium.Color.fromCssColorString(baseHex).withAlpha(alpha);
+      const finalAlpha = bin.pipeRadiusM > 0 ? Math.min(0.95, alpha + 0.14) : alpha;
+      const color = Cesium.Color.fromCssColorString(baseHex).withAlpha(finalAlpha);
       const shift = Cesium.Cartesian3.multiplyByScalar(upVec, bin.binMeanDepthM * (verticalExaggeration - 1), new Cesium.Cartesian3());
       const mm = Cesium.Matrix4.fromTranslation(shift);
 
@@ -494,6 +576,9 @@ export function BhopalCesiumViewport() {
         primitives[i].show = isShown && alpha > 0.03;
         primitives[i].modelMatrix = mm;
         materials[i].uniforms.color = color;
+        if (materials[i].uniforms.outlineColor) {
+          materials[i].uniforms.outlineColor = Cesium.Color.fromCssColorString('#050A14').withAlpha(alpha * 0.85);
+        }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -543,10 +628,8 @@ export function BhopalCesiumViewport() {
         geometryInstances: instances,
         appearance: new Cesium.PolylineMaterialAppearance({
           translucent: true,
-          material: Cesium.Material.fromType('PolylineGlow', {
-            glowPower: 0.08,
-            taperPower: 1.0,
-            color: Cesium.Color.fromCssColorString('#94A3B8').withAlpha(0.42),
+          material: Cesium.Material.fromType('Color', {
+            color: Cesium.Color.fromCssColorString('#94A3B8').withAlpha(0.55),
           }),
         }),
         asynchronous: true,
