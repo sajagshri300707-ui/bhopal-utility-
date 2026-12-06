@@ -17,7 +17,7 @@ export function LeftLayerRail() {
   } = useGroundTruthStore();
 
   return (
-    <aside className="fixed left-3 top-[72px] z-30 w-64 cad-panel flex flex-col select-none overflow-hidden">
+    <aside className="fixed left-3 top-[68px] z-30 w-64 cad-panel flex flex-col select-none overflow-hidden">
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
         <span className="text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1]">
           Elevation Stack (Z)

@@ -90,7 +90,7 @@ export function RightSegmentPanel() {
   const soilOhmM = (seg.eraIndex === 0 ? 14 : seg.eraIndex === 1 ? 32 : 68) + (segHash % 18);
 
   return (
-    <aside className="fixed right-3 top-[72px] z-30 w-[340px] max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-5.5rem)] overflow-y-auto custom-scrollbar">
+    <aside className="fixed right-3 top-[68px] z-30 w-[340px] max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-5.2rem)] overflow-y-auto custom-scrollbar">
       {/* Header */}
       <div className="px-4 py-3 border-b border-white/[0.08] flex items-start justify-between gap-2 bg-white/[0.02]">
         <div className="min-w-0">

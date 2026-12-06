@@ -22,14 +22,12 @@ export function TopControlBar() {
   const {
     meta,
     segmentsByUtility,
-    truthView,
     selectedWardFilter,
     loadingStatus,
     lodgedComplaints,
     selectedSegmentId,
     segmentsById,
     hydrateOpsState,
-    setTruthView,
     setSelectedWardFilter,
     selectSegment,
     triggerCameraReset,
@@ -71,71 +69,41 @@ export function TopControlBar() {
 
   return (
     <header className="fixed top-2.5 left-3 right-3 z-30 pointer-events-none">
-      <div className="cad-panel px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 pointer-events-auto">
-        {/* Left: Terralens Brand + Route Pills + Truth Switch */}
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="cad-panel px-2.5 py-1.5 flex items-center justify-between gap-2 pointer-events-auto flex-nowrap">
+        {/* Left & Center Controls: Strictly Single Horizontal Row */}
+        <div className="flex items-center gap-1.5 min-w-0 flex-nowrap">
           <a
             href="/"
-            className="flex items-center gap-2 px-1.5 py-0.5 rounded-full hover:bg-white/[0.05] transition-colors group"
+            className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-full hover:bg-white/[0.05] transition-colors shrink-0"
             title="Back to TerraLens Landing Page"
           >
             <TopBrandCompass />
-            <span className="text-[15px] font-semibold tracking-tight text-white">
+            <span className="text-[14px] font-semibold tracking-tight text-white">
               Terra<span className="text-[#E196A1]">lens</span>
             </span>
           </a>
 
-          <span className="hidden sm:block h-5 w-px bg-white/[0.1]" />
+          <span className="hidden md:block h-4 w-px bg-white/[0.1] shrink-0" />
 
-          <nav className="hidden lg:flex items-center gap-1 bg-[#090709]/80 border border-white/[0.08] p-0.5 rounded-full">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-white/[0.09] text-[#F2C8CE] font-medium">
+          <nav className="hidden xl:flex items-center gap-0.5 bg-[#090709]/80 border border-white/[0.08] p-0.5 rounded-full shrink-0">
+            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-white/[0.09] text-[#F2C8CE] font-medium whitespace-nowrap">
               Bhopal 3D
             </span>
             <a
               href="/street-a"
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-mono text-white/60 hover:text-white transition-colors"
+              className="px-2 py-0.5 rounded-full text-[10.5px] font-mono text-white/60 hover:text-white transition-colors whitespace-nowrap"
               title="Open Street A 3D Corridor Twin"
             >
               Street A
             </a>
           </nav>
 
-          {/* Recorded map vs Ground truth pill switch */}
-          <div
-            className="bg-[#090709]/85 border border-white/[0.1] p-0.5 rounded-full flex items-center"
-            role="group"
-            aria-label="Truth layer mode"
-          >
-            <button
-              onClick={() => setTruthView('recorded_map')}
-              className={`px-3 py-1 text-[11.5px] font-medium rounded-full transition-all ${
-                truthView === 'recorded_map'
-                  ? 'bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] font-semibold shadow-sm'
-                  : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Recorded Map
-            </button>
-            <button
-              onClick={() => setTruthView('ground_truth')}
-              className={`px-3 py-1 text-[11.5px] font-medium rounded-full transition-all ${
-                truthView === 'ground_truth'
-                  ? 'bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] font-semibold shadow-sm'
-                  : 'text-white/60 hover:text-white'
-              }`}
-            >
-              Ground Truth
-            </button>
-          </div>
-        </div>
-
-        {/* Center: Ward Filter + Reset View + Graph Audit Telemetry */}
-        <div className="flex flex-wrap items-center gap-2">
+          {/* Ward Filter Dropdown */}
           <select
             aria-label="Filter by Bhopal Ward"
             value={selectedWardFilter ?? ''}
             onChange={(e) => setSelectedWardFilter(e.target.value ? parseInt(e.target.value, 10) : null)}
-            className="bg-[#090709]/90 border border-white/[0.1] hover:border-[#E196A1]/45 focus:border-[#E196A1] rounded-full px-3 py-1 text-[11.5px] text-white/90 focus:outline-none transition-colors cursor-pointer"
+            className="max-w-[148px] xl:max-w-[185px] truncate bg-[#090709]/90 border border-white/[0.1] hover:border-[#E196A1]/45 focus:border-[#E196A1] rounded-full px-2.5 py-1 text-[11px] text-white/90 focus:outline-none transition-colors cursor-pointer shrink-0"
           >
             <option value="" className="bg-[#120E11] text-white">
               Bhopal: All {meta?.wardsCovered || 86} Wards
@@ -149,22 +117,22 @@ export function TopControlBar() {
 
           <button
             onClick={triggerCameraReset}
-            className="inline-flex items-center gap-1.5 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-3 py-1 text-[11.5px] font-mono text-white/80 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-2.5 py-1 text-[11px] font-mono text-white/80 hover:text-white transition-colors shrink-0 whitespace-nowrap"
             title="Reset tilted 50° Bhopal overview camera"
           >
             <RotateCcw className="w-3 h-3 text-[#E196A1]" />
-            <span>Reset 50°</span>
+            <span className="hidden sm:inline">Reset 50°</span>
           </button>
 
           {meta && (
-            <div className="relative">
+            <div className="relative shrink-0 hidden lg:block">
               <button
                 onClick={() => setShowAudit((v) => !v)}
-                className="inline-flex items-center gap-2 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-3 py-1 text-[11px] font-mono text-white/85 tabular transition-colors"
+                className="inline-flex items-center gap-1.5 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-2.5 py-1 text-[10.5px] font-mono text-white/85 tabular transition-colors whitespace-nowrap"
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
                 <span>
-                  {meta.totalSegments.toLocaleString()} segs · {meta.wardsCovered}/86 wards
+                  {meta.totalSegments.toLocaleString()} segs · {meta.wardsCovered}/86
                 </span>
               </button>
 
@@ -202,27 +170,21 @@ export function TopControlBar() {
             </div>
           )}
 
-          {loadingStatus && (
-            <div className="px-2.5 py-1 rounded-full bg-[#E196A1]/15 border border-[#E196A1]/30 text-[10.5px] font-mono text-[#F2C8CE]">
-              {loadingStatus}
-            </div>
-          )}
-
           {/* Active Lodged Complaints Console Button */}
           <button
             type="button"
             onClick={() => setComplaintsModalOpen(true)}
-            className="inline-flex items-center gap-1.5 bg-rose-950/50 border border-rose-400/45 hover:border-rose-300 rounded-full px-3 py-1 text-[11px] font-mono text-rose-100 transition-colors"
+            className="inline-flex items-center gap-1.5 bg-rose-950/50 border border-rose-400/45 hover:border-rose-300 rounded-full px-2.5 py-1 text-[10.5px] font-mono text-rose-100 transition-colors shrink-0 whitespace-nowrap"
             title="View all active lodged complaints & Ward Officer escalation logs"
           >
-            <ClipboardList className="w-3.5 h-3.5 text-rose-300" />
-            <span>Complaints</span>
+            <ClipboardList className="w-3 h-3 text-rose-300" />
+            <span className="hidden sm:inline">Complaints</span>
             <span className="px-1.5 py-0.2 rounded-full bg-rose-500/30 text-rose-100 font-bold">
               {activeComplaintCount}
             </span>
           </button>
 
-          {/* Quick Update Pipeline Map Button (active segment or quick picker) */}
+          {/* Quick Update Pipeline Map Button */}
           <button
             type="button"
             onClick={() => {
@@ -242,17 +204,23 @@ export function TopControlBar() {
                 });
               }
             }}
-            className="hidden xl:inline-flex items-center gap-1.5 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-3 py-1 text-[11px] font-mono text-[#F2C8CE] transition-colors"
+            className="hidden md:inline-flex items-center gap-1 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-2.5 py-1 text-[10.5px] font-mono text-[#F2C8CE] transition-colors shrink-0 whitespace-nowrap"
             title="Edit & update live pipeline map attributes"
           >
             <MapPin className="w-3 h-3 text-[#E196A1]" />
             <span>Update Map</span>
           </button>
+
+          {loadingStatus && (
+            <div className="hidden 2xl:block px-2 py-1 rounded-full bg-[#E196A1]/15 border border-[#E196A1]/30 text-[10px] font-mono text-[#F2C8CE] shrink-0 whitespace-nowrap">
+              {loadingStatus}
+            </div>
+          )}
         </div>
 
-        {/* Right: Pill Segment ID / Street Search */}
-        <div className="relative">
-          <div className="flex items-center gap-2 bg-[#090709]/90 border border-white/[0.1] focus-within:border-[#E196A1]/70 rounded-full px-3 py-1 transition-colors">
+        {/* Far Top-Right: Pill Segment ID / Street Search */}
+        <div className="relative shrink-0 ml-auto">
+          <div className="flex items-center gap-1.5 bg-[#090709]/90 border border-white/[0.12] focus-within:border-[#E196A1]/70 rounded-full px-2.5 py-1 transition-colors">
             <Search className="w-3.5 h-3.5 text-[#E196A1] shrink-0" />
             <input
               value={query}
@@ -263,12 +231,12 @@ export function TopControlBar() {
               onFocus={() => setOpenSearch(true)}
               onBlur={() => setTimeout(() => setOpenSearch(false), 160)}
               placeholder="Search ID or street..."
-              className="w-40 lg:w-48 xl:w-60 bg-transparent text-[11.5px] font-mono text-white placeholder:text-white/40 focus:outline-none"
+              className="w-32 sm:w-40 md:w-44 xl:w-56 bg-transparent text-[11px] font-mono text-white placeholder:text-white/40 focus:outline-none"
             />
           </div>
 
           {openSearch && searchMatches.length > 0 && (
-            <div className="cad-panel absolute right-0 top-10 w-80 max-h-64 overflow-y-auto custom-scrollbar z-50 p-1">
+            <div className="cad-panel absolute right-0 top-9 w-80 max-h-64 overflow-y-auto custom-scrollbar z-50 p-1">
               {searchMatches.map((m) => {
                 const um = UTILITY_BY_ID[m.utility];
                 return (
