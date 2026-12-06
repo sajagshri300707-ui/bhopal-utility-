@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Box, Radar, Radio, Waves, X } from 'lucide-react';
 import { UTILITY_BY_ID, riskScoreToHex } from '@/lib/constants/colors';
 import { computeCorridorTelemetry } from '@/lib/engines/corridorPhysics';
 import { computeSegmentRisk } from '@/lib/engines/predictor';
@@ -36,118 +36,144 @@ export function RightSegmentPanel() {
   const riskColor = riskScoreToHex(risk.riskScore);
   const crewSent = dispatchedCrewIds.includes(seg.id);
 
+  const segHash = Math.abs(seg.id.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7));
+  const dielectricEr = (seg.eraIndex === 0 ? 15.8 : seg.eraIndex === 1 ? 11.4 : 8.2) + (segHash % 24) * 0.1;
+  const acousticDb = (seg.riskScore >= 72 ? 54 : 31) + (segHash % 14);
+  const soilOhmM = (seg.eraIndex === 0 ? 14 : seg.eraIndex === 1 ? 32 : 68) + (segHash % 18);
+
   return (
-    <aside className="fixed right-2 top-14 z-30 w-80 max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-4.5rem)] overflow-y-auto custom-scrollbar">
-      <div className="px-3 py-2.5 border-b border-[#2E333D] flex items-start justify-between gap-2">
+    <aside className="fixed right-3 top-[72px] z-30 w-[332px] max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-5.5rem)] overflow-y-auto custom-scrollbar">
+      {/* Header */}
+      <div className="px-4 py-3 border-b border-white/[0.08] flex items-start justify-between gap-2 bg-white/[0.02]">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: utilMeta.hex }} />
-            <span className="font-mono text-[13px] font-semibold text-[#F9FAFB] tabular">{seg.id}</span>
+            <span className="font-mono text-[13px] font-bold text-white tabular">{seg.id}</span>
             {seg.isTrunk && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 border border-[#3B82F6]/40 text-[#93C5FD] rounded-[2px]">
+              <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full border border-[#E196A1]/40 bg-[#E196A1]/15 text-[#F2C8CE]">
                 TRUNK
               </span>
             )}
             {seg.isAbandoned && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 border border-[#D97706]/50 text-[#D97706] rounded-[2px]">
+              <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full border border-amber-500/45 bg-amber-950/40 text-amber-300">
                 ABANDONED
               </span>
             )}
           </div>
-          <div className="text-[13px] text-[#E5E7EB] font-medium truncate mt-0.5">{seg.streetName}</div>
-          <div className="text-[11px] font-mono text-[#9CA3AF] tabular">
-            Ward {seg.wardNumber} · {utilMeta.label} · {seg.lengthM.toFixed(1)} m
+          <div className="text-[13.5px] text-white font-semibold truncate mt-1">{seg.streetName}</div>
+          <div className="text-[10.5px] font-mono text-white/55 tabular">
+            Ward {seg.wardNumber} · {utilMeta.label} · {seg.lengthM.toFixed(1)} m span
           </div>
         </div>
         <button
           onClick={() => selectSegment(null, false)}
           aria-label="Close segment panel"
-          className="p-1 text-[#9CA3AF] hover:text-[#F9FAFB] rounded-[2px]"
+          className="p-1.5 text-white/50 hover:text-white rounded-full hover:bg-white/[0.06] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {seg.hasRecordedDrift && (
-        <div className="mx-3 mt-2.5 p-2 cad-subpanel border-[#D97706]/50 text-[12px]">
-          <div className="font-semibold text-[#F59E0B]">Recorded vs Ground Truth Gap</div>
-          <div className="text-[#D1D5DB] text-[11px] mt-0.5">
-            Legacy municipal CAD alignment drifts laterally from true buried position (ghost dashed in amber).
+        <div className="mx-3.5 mt-3 p-2.5 rounded-xl border border-amber-500/45 bg-amber-950/25 text-[11.5px]">
+          <div className="font-semibold text-amber-300">Recorded vs Ground Truth Gap</div>
+          <div className="text-white/70 text-[10.5px] mt-0.5 leading-snug">
+            Legacy municipal CAD alignment drifts laterally from surveyed pipe geometry (ghost dashed in amber).
           </div>
         </div>
       )}
 
-      <div className="p-3 border-b border-[#2E333D]">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2">
-          Corridor Specs
+      {/* Corridor Specs */}
+      <div className="p-3.5 border-b border-white/[0.08]">
+        <div className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1] mb-2">
+          Corridor Specifications
         </div>
-        <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[12px]">
-          <dt className="text-[#9CA3AF]">{seg.meanDepthM >= 0 ? 'Overhead Elev (Z)' : 'Buried Depth (Z)'}</dt>
-          <dd className="text-right font-mono tabular text-[#F9FAFB]">
-            {seg.meanDepthM >= 0 ? '+' : ''}{seg.meanDepthM.toFixed(2)} m ({seg.meanDepthM >= 0 ? '+' : ''}{(seg.meanDepthM * verticalExaggeration).toFixed(1)} m @ {verticalExaggeration}x)
+        <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[11.5px]">
+          <dt className="text-white/55">{seg.meanDepthM >= 0 ? 'Overhead Elev (Z)' : 'Buried Depth (Z)'}</dt>
+          <dd className="text-right font-mono tabular text-white font-medium">
+            {seg.meanDepthM >= 0 ? '+' : ''}{seg.meanDepthM.toFixed(2)} m ({seg.meanDepthM >= 0 ? '+' : ''}{(seg.meanDepthM * verticalExaggeration).toFixed(1)}m @ {verticalExaggeration}x)
           </dd>
 
-          <dt className="text-[#9CA3AF]">Material</dt>
-          <dd className="text-right text-[#E5E7EB] truncate">{seg.material}</dd>
+          <dt className="text-white/55">Material</dt>
+          <dd className="text-right text-white/90 truncate">{seg.material}</dd>
 
-          <dt className="text-[#9CA3AF]">Diameter</dt>
-          <dd className="text-right font-mono tabular text-[#E5E7EB]">{seg.diameterMm} mm</dd>
+          <dt className="text-white/55">Diameter</dt>
+          <dd className="text-right font-mono tabular text-white/90">{seg.diameterMm} mm</dd>
 
-          <dt className="text-[#9CA3AF]">Install Year</dt>
-          <dd className="text-right font-mono tabular text-[#E5E7EB]">{seg.installYear}</dd>
+          <dt className="text-white/55">Install Year</dt>
+          <dd className="text-right font-mono tabular text-white/90">{seg.installYear}</dd>
 
-          <dt className="text-[#9CA3AF]">Era Zone</dt>
-          <dd className="text-right text-[#E5E7EB] truncate">{seg.eraLabel}</dd>
+          <dt className="text-white/55">Era Zone</dt>
+          <dd className="text-right text-white/90 truncate">{seg.eraLabel}</dd>
         </dl>
       </div>
 
-      <div className="p-3 border-b border-[#2E333D]">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-            Live Pipe Telemetry
+      {/* Live Pipe & Sensory Snapshot */}
+      <div className="p-3.5 border-b border-white/[0.08] space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1] flex items-center gap-1.5">
+            <Radio className="w-3 h-3" />
+            Live Network &amp; Sensory Feed
           </span>
           <span
-            className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[10px] border ${
+            className={`px-2 py-0.5 rounded-full font-mono text-[9.5px] font-semibold border ${
               telemetry.conditionSeverity === 'crit'
-                ? 'border-red-500/50 bg-red-950/40 text-red-300'
+                ? 'border-rose-500/50 bg-rose-950/45 text-rose-200'
                 : telemetry.conditionSeverity === 'warn'
-                ? 'border-amber-500/50 bg-amber-950/40 text-amber-300'
-                : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
+                ? 'border-amber-500/50 bg-amber-950/40 text-amber-200'
+                : 'border-emerald-500/40 bg-emerald-950/35 text-emerald-200'
             }`}
           >
             {telemetry.conditionTag}
           </span>
         </div>
-        <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[12px]">
-          <dt className="text-[#9CA3AF]">{telemetry.primaryLabel}</dt>
-          <dd className="text-right font-mono tabular text-[#F9FAFB]">{telemetry.primaryValue}</dd>
+        <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[11.5px]">
+          <dt className="text-white/55">{telemetry.primaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-white font-semibold">{telemetry.primaryValue}</dd>
 
-          <dt className="text-[#9CA3AF]">{telemetry.secondaryLabel}</dt>
-          <dd className="text-right font-mono tabular text-[#E5E7EB]">{telemetry.secondaryValue}</dd>
+          <dt className="text-white/55">{telemetry.secondaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-white/90">{telemetry.secondaryValue}</dd>
 
-          <dt className="text-[#9CA3AF]">{telemetry.tertiaryLabel}</dt>
-          <dd className="text-right font-mono tabular text-[#E5E7EB]">{telemetry.tertiaryValue}</dd>
+          <dt className="text-white/55">{telemetry.tertiaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-white/90">{telemetry.tertiaryValue}</dd>
         </dl>
-      </div>
 
-      <div className="p-3 border-b border-[#2E333D] space-y-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-          Surrounding Corridor
-        </div>
-        <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+        {/* Mini Field Sensory Row */}
+        <div className="grid grid-cols-3 gap-1.5 pt-1 font-mono text-[9.5px]">
           <div className="cad-subpanel p-1.5">
-            <div className="text-[#9CA3AF] text-[10px]">SOIL PROFILE</div>
-            <div className="text-[#E5E7EB] truncate">{telemetry.soilType}</div>
+            <div className="text-white/45 flex items-center gap-1"><Radar className="w-2.5 h-2.5 text-[#E196A1]" /> GPR εr</div>
+            <div className="text-white font-semibold">{dielectricEr.toFixed(1)}</div>
           </div>
           <div className="cad-subpanel p-1.5">
-            <div className="text-[#9CA3AF] text-[10px]">WATER TABLE</div>
-            <div className="text-cyan-300">-{telemetry.groundwaterLevelM.toFixed(1)} m BGL</div>
+            <div className="text-white/45 flex items-center gap-1"><Waves className="w-2.5 h-2.5 text-[#E196A1]" /> Acoustic</div>
+            <div className="text-white font-semibold">{acousticDb} dB</div>
+          </div>
+          <div className="cad-subpanel p-1.5">
+            <div className="text-white/45">Resistivity</div>
+            <div className="text-[#F2C8CE] font-semibold">{soilOhmM} Ω·m</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Surrounding Soil & Co-Located Conduits */}
+      <div className="p-3.5 border-b border-white/[0.08] space-y-2">
+        <div className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1]">
+          Surrounding Corridor
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-[10.5px] font-mono">
+          <div className="cad-subpanel p-2">
+            <div className="text-white/45 text-[9px]">SOIL PROFILE</div>
+            <div className="text-white/90 truncate mt-0.5">{telemetry.soilType}</div>
+          </div>
+          <div className="cad-subpanel p-2">
+            <div className="text-white/45 text-[9px]">WATER TABLE</div>
+            <div className="text-sky-300 font-semibold mt-0.5">-{telemetry.groundwaterLevelM.toFixed(1)} m BGL</div>
           </div>
         </div>
         {telemetry.nearbyUtilities.length > 0 && (
-          <div className="space-y-1 pt-1">
-            <div className="text-[10px] font-mono text-[#9CA3AF] uppercase">Co-Located Utilities Nearby</div>
-            <div className="flex flex-wrap gap-1">
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[9.5px] font-mono text-white/45 uppercase">Co-Located Utilities Nearby</div>
+            <div className="flex flex-wrap gap-1.5">
               {telemetry.nearbyUtilities.map((nu) => {
                 const nuMeta = UTILITY_BY_ID[nu.utility];
                 return (
@@ -155,12 +181,12 @@ export function RightSegmentPanel() {
                     key={nu.id}
                     type="button"
                     onClick={() => selectSegment(nu.id, false)}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#1C202A] border border-[#2E333D] hover:border-cyan-400/50 text-[10px] font-mono text-[#E5E7EB]"
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.1] hover:border-[#E196A1]/60 text-[10px] font-mono text-white/85 transition-colors"
                     title={`Jump to ${nu.id}`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: nuMeta.hex }} />
                     <span>{nuMeta.label}</span>
-                    <span className="text-[#9CA3AF]">
+                    <span className="text-white/50">
                       {nu.zM >= 0 ? '+' : ''}{nu.zM.toFixed(1)}m
                     </span>
                   </button>
@@ -171,14 +197,15 @@ export function RightSegmentPanel() {
         )}
       </div>
 
-      <div className="p-3 border-b border-[#2E333D] space-y-2">
+      {/* Risk Breakdown */}
+      <div className="p-3.5 border-b border-white/[0.08] space-y-2.5">
         <div className="flex items-baseline justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">Risk Score</span>
+          <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1]">Risk Index</span>
           <div className="flex items-baseline gap-1.5">
-            <span className="font-mono tabular text-[19px] font-semibold" style={{ color: riskColor }}>
+            <span className="font-mono tabular text-[19px] font-bold" style={{ color: riskColor }}>
               {risk.riskScore}
             </span>
-            <span className="text-[11px] font-mono text-[#9CA3AF]">/ 100 · {risk.riskTier}</span>
+            <span className="text-[10.5px] font-mono text-white/50">/ 100 · {risk.riskTier}</span>
           </div>
         </div>
 
@@ -186,13 +213,13 @@ export function RightSegmentPanel() {
           {risk.topFactors.map((f) => {
             const pct = Math.min(100, Math.round((f.points / f.maxPoints) * 100));
             return (
-              <div key={f.label} className="space-y-0.5">
+              <div key={f.label} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-[#D1D5DB]">{f.label}</span>
-                  <span className="font-mono tabular text-[#E5E7EB]">+{f.points}</span>
+                  <span className="text-white/75">{f.label}</span>
+                  <span className="font-mono tabular text-white font-medium">+{f.points}</span>
                 </div>
-                <div className="h-1.5 w-full bg-[#2B2F37] rounded-[1px] overflow-hidden">
-                  <div className="h-full" style={{ width: `${pct}%`, backgroundColor: riskColor }} />
+                <div className="h-1.5 w-full bg-white/[0.08] rounded-full overflow-hidden">
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: riskColor }} />
                 </div>
               </div>
             );
@@ -200,26 +227,28 @@ export function RightSegmentPanel() {
         </div>
       </div>
 
-      <div className="p-3 space-y-2">
-        <div className="text-[11px] text-[#9CA3AF]">
-          Action: <span className="text-[#E5E7EB]">{risk.recommendedAction}</span>
+      {/* Actions */}
+      <div className="p-3.5 space-y-2">
+        <div className="text-[11px] text-white/55">
+          Action: <span className="text-white/90">{risk.recommendedAction}</span>
         </div>
         <button
           onClick={() => setCrossSectionModalOpen(true)}
-          className="w-full py-1.5 px-3 text-[12px] font-mono font-semibold rounded-[2px] border border-cyan-400/50 bg-[#0A1D3B] hover:bg-cyan-950/70 text-cyan-200 transition-colors"
+          className="w-full py-2 px-4 rounded-full bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] text-[12px] font-semibold shadow-[0_6px_24px_rgba(225,150,161,0.28)] hover:brightness-105 transition-all flex items-center justify-center gap-2"
         >
-          Open 3D Cross-Section
+          <Box className="w-3.5 h-3.5" />
+          <span>Inspect 3D Cross-Section &amp; Sensors</span>
         </button>
         <button
           onClick={() => dispatchCrew(seg.id)}
           disabled={crewSent}
-          className={`w-full py-1.5 px-3 text-[12px] font-semibold rounded-[2px] border transition-colors ${
+          className={`w-full py-2 px-4 text-[12px] font-medium rounded-full border transition-colors ${
             crewSent
-              ? 'bg-[#22262F] border-[#10B981]/50 text-[#10B981]'
-              : 'bg-[#2563EB] hover:bg-[#1D4ED8] border-[#3B82F6] text-white'
+              ? 'bg-emerald-950/40 border-emerald-400/50 text-emerald-300'
+              : 'bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.12] hover:border-[#E196A1]/50 text-white'
           }`}
         >
-          {crewSent ? 'Crew Dispatched' : 'Send Crew to Segment'}
+          {crewSent ? 'Crew Dispatched ✓' : 'Dispatch Field Crew'}
         </button>
       </div>
     </aside>

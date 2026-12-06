@@ -4,6 +4,31 @@ export type MarkerKind = 'crossing' | 'manhole' | 'junction' | 'valve' | 'bend';
 
 export type AssetStatus = 'active' | 'planned' | 'abandoned';
 
+export type CorridorStyle =
+  | 'arterial_boulevard'
+  | 'old_city_lane'
+  | 'junction_cross'
+  | 'trunk_corridor'
+  | 'slope_outfall'
+  | 'residential_street';
+
+export interface CorridorArchitecture {
+  corridorStyle: CorridorStyle;
+  corridorLabel: string;
+  roadWidthM: number;
+  sidewalkWidthM: number;
+  hasMedian: boolean;
+  hasSidewalks: boolean;
+  hasStreetlight: boolean;
+  hasCrossStreetCut: boolean;
+  crossStreetAngleDeg: number;
+  gradePct: number;
+  headingDeg: number;
+  strataDipDeg: number;
+  soilColorHex: string;
+  bedrockName: string;
+}
+
 export interface CrossSectionPipeSpec {
   id: string;
   utility: StreetUtilityType;
@@ -18,6 +43,14 @@ export interface CrossSectionPipeSpec {
   status: AssetStatus;
   rating: string; // pressure or voltage or fiber capacity
   note?: string;
+  skewAngleDeg?: number;
+  bendAngleDeg?: number;
+  hasTeeJunction?: boolean;
+  hasValveAssembly?: boolean;
+  hasDuctBank?: boolean;
+  hasSpliceClosure?: boolean;
+  hasTransformer?: boolean;
+  hasCathodicPost?: boolean;
 }
 
 export interface ClearanceCheck {
@@ -75,6 +108,7 @@ export interface InspectionPoint {
   lastInspection: string;
   nextInspectionDue: string;
   attachments: AttachedDocument[];
+  corridor?: CorridorArchitecture;
 }
 
 export function formatSignedZ(zM: number): string {
@@ -155,6 +189,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.1,
     bedrockDepthM: 3.6,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.4, subBaseEndM: 0.72, soilEndM: 3.6 },
+    corridor: {
+      corridorStyle: 'arterial_boulevard',
+      corridorLabel: 'Arterial Pole & Water Trunk',
+      roadWidthM: 7.4,
+      sidewalkWidthM: 1.2,
+      hasMedian: true,
+      hasSidewalks: true,
+      hasStreetlight: true,
+      hasCrossStreetCut: false,
+      crossStreetAngleDeg: 0,
+      gradePct: 0.4,
+      headingDeg: 78,
+      strataDipDeg: 1.2,
+      soilColorHex: '#33241C',
+      bedrockName: 'Upper Vindhyan Shale',
+    },
     pipes: [
       {
         id: 'W-TRK-01',
@@ -168,6 +218,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Municipal Water Works',
         status: 'active',
         rating: '4.2 bar',
+        hasValveAssembly: false,
       },
       {
         id: 'E-OH-01A',
@@ -181,6 +232,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Power DISCOM',
         status: 'active',
         rating: '11 kV (Overhead)',
+        hasTransformer: true,
       },
       {
         id: 'E-OH-01B',
@@ -235,6 +287,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.8,
     bedrockDepthM: 4.1,
     strata: { asphaltEndM: 0.16, baseCourseEndM: 0.42, subBaseEndM: 0.75, soilEndM: 4.1 },
+    corridor: {
+      corridorStyle: 'slope_outfall',
+      corridorLabel: 'Deep Manhole Collector Shaft',
+      roadWidthM: 6.2,
+      sidewalkWidthM: 1.0,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: false,
+      hasCrossStreetCut: true,
+      crossStreetAngleDeg: 78,
+      gradePct: -1.2,
+      headingDeg: 92,
+      strataDipDeg: -2.1,
+      soilColorHex: '#231D1A',
+      bedrockName: 'Weathered Deccan Basalt',
+    },
     manhole: {
       label: 'MH-01 Concrete Chamber',
       chamberDiameterMm: 1200,
@@ -269,6 +337,8 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Sewerage Board',
         status: 'active',
         rating: 'Gravity Drop',
+        skewAngleDeg: 90,
+        hasTeeJunction: true,
       },
       {
         id: 'W-DST-02',
@@ -322,6 +392,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 2.9,
     bedrockDepthM: 3.4,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.4, subBaseEndM: 0.7, soilEndM: 3.4 },
+    corridor: {
+      corridorStyle: 'junction_cross',
+      corridorLabel: 'HV/Fiber Conflict Crossing',
+      roadWidthM: 6.8,
+      sidewalkWidthM: 1.1,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: true,
+      hasCrossStreetCut: true,
+      crossStreetAngleDeg: 58,
+      gradePct: 0.8,
+      headingDeg: 112,
+      strataDipDeg: 1.8,
+      soilColorHex: '#3A281E',
+      bedrockName: 'Stratified Siltstone',
+    },
     pipes: [
       {
         id: 'E-FEED-03',
@@ -335,6 +421,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Power DISCOM',
         status: 'active',
         rating: '11 kV / 320 A',
+        hasTransformer: true,
       },
       {
         id: 'D-OFC-03',
@@ -348,6 +435,8 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Telecom Grid',
         status: 'active',
         rating: '144F Aerial OFC',
+        skewAngleDeg: 0,
+        hasSpliceClosure: true,
       },
       {
         id: 'G-MP-03',
@@ -361,6 +450,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'City Gas Distribution',
         status: 'active',
         rating: '4.0 bar',
+        hasCathodicPost: true,
       },
       {
         id: 'S-SUB-03',
@@ -425,6 +515,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.4,
     bedrockDepthM: 3.8,
     strata: { asphaltEndM: 0.14, baseCourseEndM: 0.38, subBaseEndM: 0.68, soilEndM: 3.8 },
+    corridor: {
+      corridorStyle: 'junction_cross',
+      corridorLabel: 'Perpendicular Tee & Optical Hub',
+      roadWidthM: 6.4,
+      sidewalkWidthM: 1.15,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: false,
+      hasCrossStreetCut: true,
+      crossStreetAngleDeg: 88,
+      gradePct: 0.2,
+      headingDeg: 134,
+      strataDipDeg: 0.6,
+      soilColorHex: '#3D2F22',
+      bedrockName: 'Upper Vindhyan Sandstone',
+    },
     pipes: [
       {
         id: 'D-OFC-04A',
@@ -438,6 +544,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Telecom Grid',
         status: 'active',
         rating: '288F Overhead Optical',
+        hasSpliceClosure: true,
       },
       {
         id: 'D-OFC-04B',
@@ -451,6 +558,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Telecom Grid',
         status: 'active',
         rating: '144F Overhead Optical',
+        skewAngleDeg: 0,
       },
       {
         id: 'W-SPUR-04',
@@ -464,6 +572,8 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Municipal Water Works',
         status: 'active',
         rating: '3.9 bar',
+        skewAngleDeg: 90,
+        hasTeeJunction: true,
       },
     ],
     clearances: [
@@ -502,6 +612,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.0,
     bedrockDepthM: 3.5,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.4, subBaseEndM: 0.7, soilEndM: 3.5 },
+    corridor: {
+      corridorStyle: 'trunk_corridor',
+      corridorLabel: 'Buried Sluice Valve Chamber',
+      roadWidthM: 6.0,
+      sidewalkWidthM: 0.9,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: false,
+      hasCrossStreetCut: false,
+      crossStreetAngleDeg: 0,
+      gradePct: 0.1,
+      headingDeg: 64,
+      strataDipDeg: -0.8,
+      soilColorHex: '#35251D',
+      bedrockName: 'Dense Lateritic Breccia',
+    },
     pipes: [
       {
         id: 'W-VAL-05',
@@ -515,6 +641,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Municipal Water Works',
         status: 'active',
         rating: 'PN16 (4.2 bar)',
+        hasValveAssembly: true,
       },
     ],
     clearances: [],
@@ -542,6 +669,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.2,
     bedrockDepthM: 4.4,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.42, subBaseEndM: 0.74, soilEndM: 4.4 },
+    corridor: {
+      corridorStyle: 'slope_outfall',
+      corridorLabel: 'Deep Submerged Intercept Vault',
+      roadWidthM: 6.6,
+      sidewalkWidthM: 1.0,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: true,
+      hasCrossStreetCut: false,
+      crossStreetAngleDeg: 0,
+      gradePct: -2.2,
+      headingDeg: 148,
+      strataDipDeg: -3.2,
+      soilColorHex: '#201917',
+      bedrockName: 'Fractured Basaltic Gravels',
+    },
     manhole: {
       label: 'MH-02 Deep Intercept Chamber',
       chamberDiameterMm: 1350,
@@ -576,6 +719,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'City Gas Distribution',
         status: 'active',
         rating: '4.0 bar',
+        hasCathodicPost: true,
       },
     ],
     clearances: [
@@ -615,6 +759,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.3,
     bedrockDepthM: 4.0,
     strata: { asphaltEndM: 0.16, baseCourseEndM: 0.42, subBaseEndM: 0.72, soilEndM: 4.0 },
+    corridor: {
+      corridorStyle: 'arterial_boulevard',
+      corridorLabel: '5-Network Smart Corridor Spine',
+      roadWidthM: 8.2,
+      sidewalkWidthM: 1.35,
+      hasMedian: true,
+      hasSidewalks: true,
+      hasStreetlight: true,
+      hasCrossStreetCut: true,
+      crossStreetAngleDeg: 75,
+      gradePct: 0.3,
+      headingDeg: 84,
+      strataDipDeg: 1.1,
+      soilColorHex: '#33261F',
+      bedrockName: 'Alluvial Vindhyan Shelf',
+    },
     pipes: [
       {
         id: 'E-HUB-07',
@@ -628,6 +788,8 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Power DISCOM',
         status: 'active',
         rating: '11 kV (Overhead)',
+        hasTransformer: true,
+        hasDuctBank: true,
       },
       {
         id: 'D-HUB-07',
@@ -641,6 +803,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Telecom Grid',
         status: 'active',
         rating: '432F Aerial OFC',
+        hasSpliceClosure: true,
       },
       {
         id: 'G-HUB-07',
@@ -654,6 +817,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'City Gas Distribution',
         status: 'active',
         rating: '4.0 bar',
+        hasCathodicPost: true,
       },
       {
         id: 'W-HUB-07',
@@ -667,6 +831,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Municipal Water Works',
         status: 'active',
         rating: '4.1 bar',
+        hasValveAssembly: true,
       },
       {
         id: 'S-HUB-07',
@@ -728,6 +893,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.5,
     bedrockDepthM: 3.9,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.39, subBaseEndM: 0.68, soilEndM: 3.9 },
+    corridor: {
+      corridorStyle: 'residential_street',
+      corridorLabel: 'CGD Pressure Regulator & SCADA',
+      roadWidthM: 5.4,
+      sidewalkWidthM: 0.9,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: false,
+      hasCrossStreetCut: false,
+      crossStreetAngleDeg: 0,
+      gradePct: 0.6,
+      headingDeg: 42,
+      strataDipDeg: 0.5,
+      soilColorHex: '#3B2F21',
+      bedrockName: 'Sandy Vindhyan Shelf',
+    },
     pipes: [
       {
         id: 'G-REG-08',
@@ -741,6 +922,8 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'City Gas Distribution',
         status: 'active',
         rating: '4.0 -> 0.8 bar',
+        hasValveAssembly: true,
+        hasCathodicPost: true,
       },
       {
         id: 'D-SCADA-08',
@@ -754,6 +937,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Telecom Grid',
         status: 'active',
         rating: 'Aerial Telemetry Link',
+        hasSpliceClosure: true,
       },
     ],
     clearances: [],
@@ -781,6 +965,22 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
     groundwaterLevelM: 3.1,
     bedrockDepthM: 3.5,
     strata: { asphaltEndM: 0.15, baseCourseEndM: 0.4, subBaseEndM: 0.72, soilEndM: 3.5 },
+    corridor: {
+      corridorStyle: 'old_city_lane',
+      corridorLabel: 'Dead-End Strain Pole & Capped Stub',
+      roadWidthM: 4.8,
+      sidewalkWidthM: 0.75,
+      hasMedian: false,
+      hasSidewalks: true,
+      hasStreetlight: false,
+      hasCrossStreetCut: true,
+      crossStreetAngleDeg: 38,
+      gradePct: 1.4,
+      headingDeg: 18,
+      strataDipDeg: -1.5,
+      soilColorHex: '#281E19',
+      bedrockName: 'Degraded Deccan Gravel',
+    },
     pipes: [
       {
         id: 'E-POLE-09',
@@ -794,6 +994,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Metro Power DISCOM',
         status: 'active',
         rating: '11 kV (Overhead)',
+        bendAngleDeg: 32,
       },
       {
         id: 'W-ABD-09',
@@ -807,6 +1008,7 @@ export const INSPECTION_POINTS: InspectionPoint[] = [
         owner: 'Legacy Municipal Archive',
         status: 'abandoned',
         rating: '0 bar (Decommissioned)',
+        hasValveAssembly: false,
       },
     ],
     clearances: [],

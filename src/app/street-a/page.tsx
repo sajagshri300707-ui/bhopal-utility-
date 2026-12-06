@@ -71,7 +71,7 @@ export default function UndergroundStreetAPage() {
   }, [handleNextPoint, handlePrevPoint, handleToggleUtility]);
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#050A18] text-cyan-50 select-none">
+    <main className="relative w-screen h-screen overflow-hidden bg-[#080608] text-[#F5F2F3] select-none">
       <StreetAScene3D
         visibleUtilities={visibleUtilities}
         selectedPointId={selectedPointId}

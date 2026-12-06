@@ -843,33 +843,33 @@ export function BhopalCesiumViewport() {
       {/* One-line cursor hover engineering tooltip */}
       {hoveredHub && hubHoverPos && (
         <div
-          className="fixed z-40 pointer-events-none bg-[#091529] border border-cyan-400/60 px-2.5 py-1 rounded-[2px] text-[12px] font-mono text-cyan-100 whitespace-nowrap"
+          className="fixed z-40 pointer-events-none bg-[#120E11]/92 backdrop-blur-md border border-[#E196A1]/50 px-3 py-1.5 rounded-full text-[11.5px] font-mono text-white whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
           style={{
             left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 340 : 900), hubHoverPos.x + 14),
             top: Math.max(12, hubHoverPos.y - 30),
           }}
         >
-          <span className="text-cyan-300 font-semibold">{hoveredHub.kind.replace('_', ' ').toUpperCase()}</span>
-          <span className="text-slate-400"> · </span>
+          <span className="text-[#E196A1] font-semibold">{hoveredHub.kind.replace('_', ' ').toUpperCase()}</span>
+          <span className="text-white/35"> · </span>
           <span>{hoveredHub.name}</span>
         </div>
       )}
       {hoveredSeg && hoverScreenPos && (
         <div
-          className="fixed z-40 pointer-events-none bg-[#12151C] border border-[#2E333D] px-2.5 py-1 rounded-[2px] text-[12px] font-mono text-[#E5E7EB] whitespace-nowrap"
+          className="fixed z-40 pointer-events-none bg-[#120E11]/92 backdrop-blur-md border border-white/[0.15] px-3 py-1.5 rounded-full text-[11.5px] font-mono text-white whitespace-nowrap shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
           style={{
             left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 360 : 900), hoverScreenPos.x + 14),
             top: Math.max(12, hoverScreenPos.y - 30),
           }}
         >
           <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: hoverSpec?.hex }} />
-          <span>{hoveredSeg.id}</span>
-          <span className="text-[#9CA3AF]"> · {hoverSpec?.label} · </span>
-          <span>Z={hoveredSeg.meanDepthM >= 0 ? '+' : ''}{hoveredSeg.meanDepthM.toFixed(2)}m</span>
-          <span className="text-[#9CA3AF]"> · </span>
+          <span className="font-semibold">{hoveredSeg.id}</span>
+          <span className="text-white/50"> · {hoverSpec?.label} · </span>
+          <span className="text-[#F2C8CE]">Z={hoveredSeg.meanDepthM >= 0 ? '+' : ''}{hoveredSeg.meanDepthM.toFixed(2)}m</span>
+          <span className="text-white/50"> · </span>
           <span>{hoveredSeg.material}</span>
-          <span className="text-[#9CA3AF]"> · Risk </span>
-          <span className={hoveredSeg.riskScore >= 75 ? 'text-[#EF4444]' : 'text-[#F59E0B]'}>
+          <span className="text-white/50"> · Risk </span>
+          <span className={hoveredSeg.riskScore >= 75 ? 'text-rose-400 font-bold' : 'text-amber-300 font-semibold'}>
             {hoveredSeg.riskScore}
           </span>
         </div>
@@ -877,9 +877,10 @@ export function BhopalCesiumViewport() {
 
       {/* Non-blocking status bar while streaming utility layers */}
       {!meta && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#080A0F]/90">
-          <div className="cad-panel px-5 py-3 font-mono text-[13px] text-[#E5E7EB]">
-            Loading Bhopal 3D Underground X-Ray Graph...
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090709]/92 backdrop-blur-sm">
+          <div className="cad-panel px-6 py-4 font-mono text-[12.5px] text-[#F2C8CE] flex items-center gap-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E196A1] animate-ping" />
+            <span>Loading Bhopal 3D Underground X-Ray Graph...</span>
           </div>
         </div>
       )}

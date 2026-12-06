@@ -25,12 +25,12 @@ export function DepthAndExagControls() {
 
   return (
     <>
-      {/* Left-Bottom: Vertical Exaggeration (1x-10x, default 5x) & Translucent Surface Alpha */}
-      <div className="fixed left-2 bottom-2 z-30 w-56 cad-panel p-2.5 space-y-2.5 select-none">
+      {/* Left-Bottom: Vertical Exaggeration (1x-10x) & Surface Alpha */}
+      <div className="fixed left-3 bottom-3 z-30 w-60 cad-panel p-3 space-y-3 select-none">
         <div>
-          <div className="flex items-center justify-between text-[12px] mb-1">
-            <span className="text-[#9CA3AF] font-medium">Z Exaggeration</span>
-            <span className="font-mono tabular text-[#F9FAFB] font-semibold">
+          <div className="flex items-center justify-between text-[11.5px] mb-1.5">
+            <span className="text-white/60 font-medium">Z Exaggeration</span>
+            <span className="font-mono tabular text-[#F2C8CE] font-semibold">
               {verticalExaggeration.toFixed(1)}x
             </span>
           </div>
@@ -42,19 +42,19 @@ export function DepthAndExagControls() {
             value={verticalExaggeration}
             onChange={(e) => setVerticalExaggeration(parseFloat(e.target.value))}
             aria-label="Vertical exaggeration"
-            className="w-full accent-[#3B82F6] cursor-pointer"
+            className="w-full accent-[#E196A1] cursor-pointer"
           />
-          <div className="flex justify-between text-[10px] font-mono text-[#6B7280] tabular">
+          <div className="flex justify-between text-[9.5px] font-mono text-white/40 tabular mt-0.5">
             <span>1x True</span>
             <span>5x Default</span>
             <span>10x</span>
           </div>
         </div>
 
-        <div className="pt-2 border-t border-[#2E333D]">
-          <div className="flex items-center justify-between text-[12px] mb-1">
-            <span className="text-[#9CA3AF] font-medium">Surface Alpha</span>
-            <span className="font-mono tabular text-[#E5E7EB]">
+        <div className="pt-2.5 border-t border-white/[0.08]">
+          <div className="flex items-center justify-between text-[11.5px] mb-1.5">
+            <span className="text-white/60 font-medium">Surface Alpha</span>
+            <span className="font-mono tabular text-white">
               {Math.round(globeAlpha * 100)}%
             </span>
           </div>
@@ -66,27 +66,27 @@ export function DepthAndExagControls() {
             value={globeAlpha}
             onChange={(e) => setGlobeAlpha(parseFloat(e.target.value))}
             aria-label="Ground surface translucency"
-            className="w-full accent-[#64748B] cursor-pointer"
+            className="w-full accent-[#E196A1] cursor-pointer"
           />
         </div>
       </div>
 
-      {/* Right-Bottom: Vertical Depth Slice Control (shifts left cleanly whenever RightSegmentPanel is open) */}
+      {/* Right-Bottom: Vertical Depth Slice Control */}
       <aside
-        className={`fixed bottom-2 z-30 cad-panel p-2.5 flex flex-col gap-2 w-48 select-none transition-all duration-200 ${
-          selectedSegmentId ? 'right-[336px]' : 'right-2'
+        className={`fixed bottom-3 z-30 cad-panel p-3 flex flex-col gap-2 w-52 select-none transition-all duration-200 ${
+          selectedSegmentId ? 'right-[356px]' : 'right-3'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[#2E333D] pb-1.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+          <span className="text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1]">
             Depth Slice
           </span>
           <button
             onClick={() => setDepthFocusM(null)}
-            className={`px-1.5 py-0.5 text-[10px] font-mono rounded-[2px] border ${
+            className={`px-2 py-0.5 text-[10px] font-mono rounded-full border transition-colors ${
               depthFocusM === null
-                ? 'bg-[#2C313C] border-[#4B5563] text-[#F9FAFB]'
-                : 'border-[#2E333D] text-[#9CA3AF] hover:text-[#F9FAFB]'
+                ? 'bg-[#E196A1] border-[#E196A1] text-[#170C10] font-semibold'
+                : 'border-white/[0.12] text-white/60 hover:text-white'
             }`}
           >
             All Z
@@ -94,7 +94,6 @@ export function DepthAndExagControls() {
         </div>
 
         <div className="flex items-center gap-2.5 h-44">
-          {/* Vertical range slider: +7.5m overhead at top down to -8.0m sewer at bottom */}
           <div className="relative h-full flex items-center justify-center w-6">
             <input
               type="range"
@@ -104,7 +103,7 @@ export function DepthAndExagControls() {
               value={depthFocusM ?? -2.0}
               onChange={(e) => setDepthFocusM(parseFloat(e.target.value))}
               aria-label="Elevation and depth slice focus metres"
-              className="w-40 accent-[#3B82F6] cursor-pointer"
+              className="w-40 accent-[#E196A1] cursor-pointer"
               style={{
                 transform: 'rotate(-90deg)',
                 transformOrigin: 'center',
@@ -112,7 +111,6 @@ export function DepthAndExagControls() {
             />
           </div>
 
-          {/* Clickable depth stratum ruler */}
           <div className="flex-1 flex flex-col justify-between h-full py-1">
             {DEPTH_MARKS.map((m) => {
               const active = depthFocusM !== null && Math.abs(depthFocusM - m.z) < 0.7;
@@ -120,8 +118,8 @@ export function DepthAndExagControls() {
                 <button
                   key={m.label}
                   onClick={() => setDepthFocusM(m.z)}
-                  className={`flex items-center gap-1.5 text-left text-[11px] font-mono rounded-[2px] px-1 py-0.5 transition-colors ${
-                    active ? 'bg-[#262B36] text-[#F9FAFB]' : 'text-[#9CA3AF] hover:text-[#E5E7EB]'
+                  className={`flex items-center gap-2 text-left text-[10.5px] font-mono rounded-lg px-2 py-1 transition-colors ${
+                    active ? 'bg-white/[0.08] text-white font-semibold' : 'text-white/55 hover:text-white'
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
@@ -132,7 +130,7 @@ export function DepthAndExagControls() {
           </div>
         </div>
 
-        <div className="text-[11px] font-mono tabular text-[#9CA3AF] border-t border-[#2E333D] pt-1 text-center">
+        <div className="text-[10.5px] font-mono tabular text-[#F2C8CE] border-t border-white/[0.08] pt-1.5 text-center">
           {depthFocusM === null
             ? 'All strata (+7.2..-8.0m)'
             : `Focus Z = ${depthFocusM >= 0 ? '+' : ''}${depthFocusM.toFixed(2)} m`}

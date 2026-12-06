@@ -123,7 +123,7 @@ export default function BhopalXRayTwinPage() {
   ]);
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#080A0F] text-[#E5E7EB]">
+    <main className="relative w-screen h-screen overflow-hidden bg-[#090709] text-[#F5F2F3]">
       <BhopalCesiumViewport />
       <TopControlBar />
       <LeftLayerRail />

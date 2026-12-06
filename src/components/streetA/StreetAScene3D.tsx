@@ -18,112 +18,123 @@ interface StreetAScene3DProps {
   isModalOpen: boolean;
 }
 
-const DEFAULT_CAM_POS = new THREE.Vector3(-14.2, 6.8, 16.5);
+const DEFAULT_CAM_POS = new THREE.Vector3(-14.6, 7.2, 16.8);
 const DEFAULT_CAM_TARGET = new THREE.Vector3(0.6, 0.8, 0.0);
 
-function buildWireframeTube(
+function buildPbrPipe(
   start: THREE.Vector3,
   end: THREE.Vector3,
   radius: number,
   hexColor: string,
-  segments = 18
+  options: { sag?: number; metalness?: number; roughness?: number; isAbandoned?: boolean; flanges?: boolean } = {}
 ): THREE.Group {
   const group = new THREE.Group();
-  const dir = new THREE.Vector3().subVectors(end, start);
-  const length = dir.length();
-  const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+  const sag = options.sag ?? 0;
+
+  let curve: THREE.CatmullRomCurve3;
+  if (sag > 0) {
+    const pQ1 = new THREE.Vector3().lerpVectors(start, end, 0.25);
+    pQ1.y -= sag * 0.72;
+    const pMid = new THREE.Vector3().lerpVectors(start, end, 0.5);
+    pMid.y -= sag;
+    const pQ3 = new THREE.Vector3().lerpVectors(start, end, 0.75);
+    pQ3.y -= sag * 0.72;
+    curve = new THREE.CatmullRomCurve3([start, pQ1, pMid, pQ3, end]);
+  } else {
+    const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+    curve = new THREE.CatmullRomCurve3([start, mid, end]);
+  }
 
   const color = new THREE.Color(hexColor);
-  const cylGeo = new THREE.CylinderGeometry(radius, radius, length, segments, Math.max(4, Math.round(length * 0.9)), true);
-
-  // Translucent luminous tube wall
-  const bodyMat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+  const len = start.distanceTo(end);
+  const tubeGeo = new THREE.TubeGeometry(curve, Math.max(16, Math.round(len * 2)), radius, 18, false);
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: options.isAbandoned ? '#64748B' : color,
+    metalness: options.metalness ?? 0.45,
+    roughness: options.roughness ?? 0.42,
+    transparent: options.isAbandoned,
+    opacity: options.isAbandoned ? 0.48 : 0.96,
   });
-  const bodyMesh = new THREE.Mesh(cylGeo, bodyMat);
+  const mesh = new THREE.Mesh(tubeGeo, bodyMat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
 
-  // Crisp holographic wireframe ribs
-  const wireMat = new THREE.MeshBasicMaterial({
-    color,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.58,
-  });
-  const wireMesh = new THREE.Mesh(cylGeo, wireMat);
+  // Flanged couplings along main runs
+  if (options.flanges && len > 6) {
+    const flangeMat = new THREE.MeshStandardMaterial({
+      color: color.clone().lerp(new THREE.Color('#FFFFFF'), 0.25),
+      metalness: 0.75,
+      roughness: 0.28,
+    });
+    for (const frac of [0.22, 0.5, 0.78]) {
+      const pt = curve.getPoint(frac);
+      const tan = curve.getTangent(frac);
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.12, radius * 0.15, 8, 20), flangeMat);
+      torus.position.copy(pt);
+      torus.lookAt(pt.clone().add(tan));
+      group.add(torus);
+    }
+  }
 
-  // Bright end-cap rings at both openings (like Blender cutaway rings)
-  const ringGeo = new THREE.RingGeometry(radius * 0.78, radius * 1.05, 24);
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: color.clone().lerp(new THREE.Color('#ffffff'), 0.35),
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.9,
-  });
-  const capA = new THREE.Mesh(ringGeo, ringMat);
-  capA.position.y = length / 2;
-  capA.rotation.x = Math.PI / 2;
-
-  const capB = new THREE.Mesh(ringGeo, ringMat);
-  capB.position.y = -length / 2;
-  capB.rotation.x = Math.PI / 2;
-
-  group.add(bodyMesh, wireMesh, capA, capB);
-  group.position.copy(mid);
-  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
   return group;
 }
 
-function buildWireframeManhole(x: number, z: number, bottomY: number): THREE.Group {
+function buildCutawayManhole(x: number, z: number, bottomY: number): THREE.Group {
   const group = new THREE.Group();
-  const radius = 0.68;
+  const rOuter = 0.72;
+  const rInner = 0.62;
   const topY = 0.24;
   const height = topY - bottomY;
 
-  const cyanWireMat = new THREE.LineBasicMaterial({
-    color: '#93C5FD',
+  const concMat = new THREE.MeshStandardMaterial({
+    color: '#78716C',
+    roughness: 0.85,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.28,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
 
-  // Main cylinder shaft wireframe ribs
-  const cylGeo = new THREE.CylinderGeometry(radius, radius, height, 20, 6, true);
-  const wireGeo = new THREE.WireframeGeometry(cylGeo);
-  const shaftLines = new THREE.LineSegments(wireGeo, cyanWireMat);
-  shaftLines.position.set(x, (topY + bottomY) / 2, z);
-  group.add(shaftLines);
+  // 270° cutaway translucent chamber facing camera cleanly
+  const thetaStart = Math.PI * 0.5;
+  const thetaLen = Math.PI * 1.5;
+  const shaftGeo = new THREE.CylinderGeometry(rOuter, rOuter, height, 24, 3, true, thetaStart, thetaLen);
+  const outerShaft = new THREE.Mesh(shaftGeo, concMat);
+  outerShaft.position.set(x, (topY + bottomY) / 2, z);
 
-  // Inner faint core cylinder
-  const coreMesh = new THREE.Mesh(
-    cylGeo,
-    new THREE.MeshBasicMaterial({
-      color: '#1E3A8A',
-      transparent: true,
-      opacity: 0.14,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
+  const wireShaft = new THREE.LineSegments(
+    new THREE.WireframeGeometry(shaftGeo),
+    new THREE.LineBasicMaterial({ color: '#94A3B8', transparent: true, opacity: 0.34 })
   );
-  coreMesh.position.copy(shaftLines.position);
-  group.add(coreMesh);
+  wireShaft.position.copy(outerShaft.position);
 
-  // Manhole cast-iron lid at surface
-  const coverRing = new THREE.Mesh(
-    new THREE.RingGeometry(radius * 0.55, radius * 1.05, 24),
-    new THREE.MeshBasicMaterial({ color: '#BAE6FD', side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+  const floorSlab = new THREE.Mesh(new THREE.CylinderGeometry(rOuter * 1.06, rOuter * 1.08, 0.16, 24), concMat);
+  floorSlab.position.set(x, bottomY + 0.06, z);
+
+  // Heavy cast-iron lid + rose-gold ring accent on surface
+  const coverMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(rOuter * 0.72, rOuter * 0.78, 0.08, 24),
+    new THREE.MeshStandardMaterial({ color: '#52525B', metalness: 0.78, roughness: 0.35 })
   );
-  coverRing.rotation.x = -Math.PI / 2;
-  coverRing.position.set(x, topY + 0.02, z);
-  group.add(coverRing);
+  coverMesh.position.set(x, topY + 0.03, z);
 
-  // Ladder rungs down the shaft interior
-  for (let y = topY - 0.35; y > bottomY + 0.3; y -= 0.45) {
-    const rungPts = [new THREE.Vector3(x - 0.22, y, z + radius * 0.75), new THREE.Vector3(x + 0.22, y, z + radius * 0.75)];
-    const rungGeo = new THREE.BufferGeometry().setFromPoints(rungPts);
-    group.add(new THREE.Line(rungGeo, new THREE.LineBasicMaterial({ color: '#67E8F9', transparent: true, opacity: 0.75 })));
+  const ringAccent = new THREE.Mesh(
+    new THREE.RingGeometry(rOuter * 0.45, rOuter * 0.64, 24),
+    new THREE.MeshBasicMaterial({ color: '#E196A1', side: THREE.DoubleSide })
+  );
+  ringAccent.rotation.x = -Math.PI / 2;
+  ringAccent.position.set(x, topY + 0.075, z);
+
+  group.add(outerShaft, wireShaft, floorSlab, coverMesh, ringAccent);
+
+  // Step irons down chamber
+  const rungMat = new THREE.MeshStandardMaterial({ color: '#E196A1', metalness: 0.78, roughness: 0.28 });
+  for (let y = topY - 0.4; y > bottomY + 0.3; y -= 0.45) {
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 8), rungMat);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(x, y, z - rInner * 0.8);
+    group.add(rung);
   }
 
   return group;
@@ -176,89 +187,94 @@ export function StreetAScene3D({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#050A18');
-    scene.fog = new THREE.FogExp2('#050A18', 0.014);
+    scene.background = new THREE.Color('#0A0B0E');
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 200);
     camera.position.copy(DEFAULT_CAM_POS);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_CAM_TARGET);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.72;
+    controls.maxPolarAngle = Math.PI * 0.78;
     controls.minDistance = 4;
-    controls.maxDistance = 42;
+    controls.maxDistance = 45;
     controls.update();
     controlsRef.current = controls;
 
-    // 1. Subtle Blueprint Grid Plane beneath deep sewer level
-    const grid = new THREE.GridHelper(34, 34, '#1E3A8A', '#0F2347');
-    grid.position.set(0, -4.6, 0);
+    // 1. Clean Studio Architectural Lighting
+    scene.add(new THREE.HemisphereLight('#E2E8F0', '#18181B', 1.05));
+    const keyLight = new THREE.DirectionalLight('#FFFFFF', 1.65);
+    keyLight.position.set(14, 22, 16);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#CBD5E1', 0.75);
+    rimLight.position.set(-16, 10, -14);
+    scene.add(rimLight);
+
+    // 2. Clean CAD Architectural Grid Plane
+    const grid = new THREE.GridHelper(36, 36, '#333742', '#1B1E24');
+    grid.position.set(1.2, -4.6, 0);
     if (Array.isArray(grid.material)) {
-      grid.material.forEach((m) => { m.transparent = true; m.opacity = 0.45; });
+      grid.material.forEach((m) => { m.transparent = true; m.opacity = 0.5; });
     } else {
       grid.material.transparent = true;
-      grid.material.opacity = 0.45;
+      grid.material.opacity = 0.5;
     }
     scene.add(grid);
 
-    // 2. Transparent Holographic Road Slab on top + Curbs + Lane Stripes + Leader Drops
+    // 3. Transparent X-Ray CAD Road Deck + Curbs + Sidewalks
     const slabGroup = new THREE.Group();
     const roadLen = 28;
     const roadWidth = 9.4;
 
     const asphaltSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(roadLen, 0.18, roadWidth),
-      new THREE.MeshBasicMaterial({ color: '#1E293B', transparent: true, opacity: 0.22, depthWrite: false })
+      new THREE.BoxGeometry(roadLen, 0.16, roadWidth),
+      new THREE.MeshStandardMaterial({ color: '#272930', roughness: 0.85, transparent: true, opacity: 0.18, depthWrite: false })
     );
     asphaltSlab.position.set(1.2, 0.08, 0);
     slabGroup.add(asphaltSlab);
 
     const slabWire = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(roadLen, 0.18, roadWidth)),
-      new THREE.LineBasicMaterial({ color: '#67E8F9', transparent: true, opacity: 0.45 })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(roadLen, 0.16, roadWidth)),
+      new THREE.LineBasicMaterial({ color: '#94A3B8', transparent: true, opacity: 0.52 })
     );
     slabWire.position.copy(asphaltSlab.position);
     slabGroup.add(slabWire);
 
-    // Subtle deck subdivision grid lines on road top
-    const deckGrid = new THREE.GridHelper(roadLen, 20, '#38BDF8', '#1E3A5F');
-    deckGrid.scale.set(1, 1, roadWidth / roadLen);
-    deckGrid.position.set(1.2, 0.18, 0);
-    (deckGrid.material as THREE.Material).transparent = true;
-    (deckGrid.material as THREE.Material).opacity = 0.28;
-    slabGroup.add(deckGrid);
-
-    // Left & Right raised concrete sidewalk curb aprons
     for (const sideZ of [-5.25, 5.25]) {
-      const curbBox = new THREE.BoxGeometry(roadLen, 0.28, 1.15);
+      const curbBox = new THREE.BoxGeometry(roadLen, 0.22, 1.15);
       const curbMesh = new THREE.Mesh(
         curbBox,
-        new THREE.MeshBasicMaterial({ color: '#334155', transparent: true, opacity: 0.18, depthWrite: false })
+        new THREE.MeshStandardMaterial({ color: '#383A42', roughness: 0.8, transparent: true, opacity: 0.16, depthWrite: false })
       );
-      curbMesh.position.set(1.2, 0.14, sideZ);
+      curbMesh.position.set(1.2, 0.11, sideZ);
       const curbEdges = new THREE.LineSegments(
         new THREE.EdgesGeometry(curbBox),
-        new THREE.LineBasicMaterial({ color: '#94A3B8', transparent: true, opacity: 0.45 })
+        new THREE.LineBasicMaterial({ color: '#94A3B8', transparent: true, opacity: 0.42 })
       );
       curbEdges.position.copy(curbMesh.position);
       slabGroup.add(curbMesh, curbEdges);
     }
 
-    // Road center white dashed lines
     for (let x = -11.5; x <= 13.5; x += 2.6) {
       const dash = new THREE.Mesh(
         new THREE.PlaneGeometry(1.3, 0.14),
-        new THREE.MeshBasicMaterial({ color: '#E2E8F0', side: THREE.DoubleSide, transparent: true, opacity: 0.42 })
+        new THREE.MeshBasicMaterial({ color: '#F2E7EA', side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
       );
       dash.rotation.x = -Math.PI / 2;
       dash.position.set(x, 0.19, 0);
@@ -268,11 +284,11 @@ export function StreetAScene3D({
     scene.add(slabGroup);
     slabGroupRef.current = slabGroup;
 
-    // 3. Two Wireframe Manholes (matching screenshot left & right manholes)
-    scene.add(buildWireframeManhole(-6.4, -2.95, -3.7));
-    scene.add(buildWireframeManhole(6.8, 2.75, -4.15));
+    // 4. Cutaway Concrete Manholes
+    scene.add(buildCutawayManhole(-6.4, -2.95, -3.7));
+    scene.add(buildCutawayManhole(6.8, 2.75, -4.15));
 
-    // 4. Color-Coded Buried Utility Pipes (Water Blue, Electric Red, Data Green, Gas Yellow, Sewer Brown)
+    // 5. Detailed PBR Conduits, Catenary Conductors, Poles & Transformers
     const utilityGroups: Record<StreetUtilityType, THREE.Group> = {
       water: new THREE.Group(),
       electric: new THREE.Group(),
@@ -281,49 +297,91 @@ export function StreetAScene3D({
       sewer: new THREE.Group(),
     };
 
-    // WATER (Blue): 300mm Main Trunk + Curb Distribution Line + Crossing Spur
+    // WATER (Blue): 300mm Trunk + Curb Line + Crossing Spur + Abandoned Stub + House Service Sub-Pipes
     utilityGroups.water.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, -1.8, -2.4), new THREE.Vector3(14.8, -1.85, -2.4), 0.24, UTILITY_CONFIG.water.hex),
-      buildWireframeTube(new THREE.Vector3(-12.5, -1.7, -3.45), new THREE.Vector3(9.5, -1.7, -3.45), 0.15, UTILITY_CONFIG.water.hex),
-      buildWireframeTube(new THREE.Vector3(1.1, -1.88, -2.4), new THREE.Vector3(1.1, -1.88, 1.2), 0.16, UTILITY_CONFIG.water.hex)
+      buildPbrPipe(new THREE.Vector3(-12.5, -1.8, -2.4), new THREE.Vector3(14.8, -1.85, -2.4), 0.24, UTILITY_CONFIG.water.hex, { metalness: 0.65, roughness: 0.32, flanges: true }),
+      buildPbrPipe(new THREE.Vector3(-12.5, -1.7, -3.45), new THREE.Vector3(9.5, -1.7, -3.45), 0.15, UTILITY_CONFIG.water.hex, { metalness: 0.65, roughness: 0.32 }),
+      buildPbrPipe(new THREE.Vector3(1.1, -1.88, -2.4), new THREE.Vector3(1.1, -1.88, 1.2), 0.16, UTILITY_CONFIG.water.hex, { metalness: 0.65, roughness: 0.32 }),
+      buildPbrPipe(new THREE.Vector3(11.6, -1.62, -1.35), new THREE.Vector3(13.6, -1.62, -1.35), 0.12, '#94A3B8', { isAbandoned: true }),
+      // Water property service ferrule sub-pipes to curb
+      buildPbrPipe(new THREE.Vector3(-8.2, -1.8, -2.4), new THREE.Vector3(-8.2, -0.85, -4.75), 0.045, '#7DD3FC'),
+      buildPbrPipe(new THREE.Vector3(-3.6, -1.8, -2.4), new THREE.Vector3(-3.6, -0.85, -4.75), 0.045, '#7DD3FC'),
+      buildPbrPipe(new THREE.Vector3(4.5, -1.82, -2.4), new THREE.Vector3(4.5, -0.85, -4.75), 0.045, '#7DD3FC')
     );
 
-    // ELECTRIC (Red, Overhead +Z on Poles): 11kV Three-Phase & LT Circuit + Cross-Street Span at P-03 + Terminal Bend at P-09
+    // ELECTRIC (Overhead +Z with Natural Catenary Sag between Poles)
+    const poleXs = [-12.5, -9.2, -1.8, 5.4, 12.4];
+    for (let i = 0; i < poleXs.length - 1; i++) {
+      utilityGroups.electric.add(
+        buildPbrPipe(new THREE.Vector3(poleXs[i], 5.5, -1.1), new THREE.Vector3(poleXs[i + 1], 5.38, -1.1), 0.058, UTILITY_CONFIG.electric.hex, { sag: 0.24, metalness: 0.72 }),
+        buildPbrPipe(new THREE.Vector3(poleXs[i], 4.95, -1.55), new THREE.Vector3(poleXs[i + 1], 4.95, -1.55), 0.048, UTILITY_CONFIG.electric.hex, { sag: 0.2, metalness: 0.72 })
+      );
+    }
     utilityGroups.electric.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, 5.5, -1.1), new THREE.Vector3(12.4, 5.35, -1.1), 0.075, UTILITY_CONFIG.electric.hex, 12),
-      buildWireframeTube(new THREE.Vector3(-12.5, 4.95, -1.55), new THREE.Vector3(8.8, 4.95, -1.55), 0.06, UTILITY_CONFIG.electric.hex, 12),
-      buildWireframeTube(new THREE.Vector3(-1.8, 5.2, -1.1), new THREE.Vector3(-1.8, 5.2, 1.55), 0.065, UTILITY_CONFIG.electric.hex, 12),
-      buildWireframeTube(new THREE.Vector3(12.4, 5.35, -1.1), new THREE.Vector3(14.5, 5.35, -3.6), 0.07, UTILITY_CONFIG.electric.hex, 12)
+      buildPbrPipe(new THREE.Vector3(-1.8, 5.2, -1.1), new THREE.Vector3(-1.8, 5.2, 1.55), 0.05, UTILITY_CONFIG.electric.hex, { sag: 0.12 }),
+      buildPbrPipe(new THREE.Vector3(12.4, 5.35, -1.1), new THREE.Vector3(14.5, 5.35, -3.6), 0.055, UTILITY_CONFIG.electric.hex, { sag: 0.14 })
     );
-    // Overhead Utility Poles with Crossarms carrying Electric (+5.5m) & Telecom (+4.0m) along Street A
+
+    // Tapered Steel Utility Poles + Insulators + Transformer
+    const poleSteel = new THREE.MeshStandardMaterial({ color: '#9CA3AF', metalness: 0.78, roughness: 0.3 });
+    const insMat = new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.25 });
     for (const px of [-9.2, -1.8, 5.4, 12.4]) {
-      const poleMesh = buildWireframeTube(new THREE.Vector3(px, 0.25, -1.25), new THREE.Vector3(px, 5.85, -1.25), 0.11, '#94A3B8', 12);
-      const hvArm = buildWireframeTube(new THREE.Vector3(px, 5.45, -1.75), new THREE.Vector3(px, 5.45, -0.75), 0.045, '#BAE6FD', 8);
-      const telArm = buildWireframeTube(new THREE.Vector3(px, 4.05, -1.25), new THREE.Vector3(px, 4.05, 0.55), 0.04, '#67E8F9', 8);
-      utilityGroups.electric.add(poleMesh, hvArm);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 5.75, 12), poleSteel);
+      pole.position.set(px, 3.05, -1.25);
+      pole.castShadow = true;
+      const hvArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.15), poleSteel);
+      hvArm.position.set(px, 5.38, -1.25);
+      const telArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.85), poleSteel);
+      telArm.position.set(px, 4.02, -0.35);
+      utilityGroups.electric.add(pole, hvArm);
       utilityGroups.data.add(telArm);
+
+      for (const dz of [-0.35, 0, 0.35]) {
+        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.14, 8), insMat);
+        ins.position.set(px, 5.46, -1.25 + dz);
+        utilityGroups.electric.add(ins);
+      }
+
+      if (px === -9.2 || px === 5.4) {
+        const tx = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.45), new THREE.MeshStandardMaterial({ color: '#4B5563', metalness: 0.65, roughness: 0.4 }));
+        tx.position.set(px - 0.36, 4.1, -1.25);
+        utilityGroups.electric.add(tx);
+      }
     }
 
-    // DATA (Green, Overhead Aerial Fiber +Z): Dual ADSS Fiber + P-03 Crossover Sag + Telemetry Span to P-08
+    // DATA (Aerial ADSS Fiber + Splice Closure at P-04 & P-07)
+    for (let i = 0; i < poleXs.length - 1; i++) {
+      utilityGroups.data.add(
+        buildPbrPipe(new THREE.Vector3(poleXs[i], 4.1, -0.25), new THREE.Vector3(poleXs[i + 1], 4.02, -0.25), 0.048, UTILITY_CONFIG.data.hex, { sag: 0.22, metalness: 0.25 }),
+        buildPbrPipe(new THREE.Vector3(poleXs[i], 3.75, 0.25), new THREE.Vector3(poleXs[i + 1], 3.75, 0.25), 0.042, UTILITY_CONFIG.data.hex, { sag: 0.18, metalness: 0.25 })
+      );
+    }
     utilityGroups.data.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, 4.1, -0.25), new THREE.Vector3(14.8, 4.0, -0.25), 0.06, UTILITY_CONFIG.data.hex, 12),
-      buildWireframeTube(new THREE.Vector3(-12.5, 3.75, 0.25), new THREE.Vector3(12.2, 3.75, 0.25), 0.055, UTILITY_CONFIG.data.hex, 12),
-      buildWireframeTube(new THREE.Vector3(-1.8, 4.55, 0.25), new THREE.Vector3(-1.8, 4.55, 1.35), 0.05, UTILITY_CONFIG.data.hex, 12),
-      buildWireframeTube(new THREE.Vector3(10.9, 3.95, -0.25), new THREE.Vector3(10.9, 3.95, 1.5), 0.045, UTILITY_CONFIG.data.hex, 12)
+      buildPbrPipe(new THREE.Vector3(poleXs[poleXs.length - 1], 4.02, -0.25), new THREE.Vector3(14.8, 4.0, -0.25), 0.048, UTILITY_CONFIG.data.hex, { sag: 0.1 }),
+      buildPbrPipe(new THREE.Vector3(-1.8, 4.55, 0.25), new THREE.Vector3(-1.8, 4.55, 1.35), 0.042, UTILITY_CONFIG.data.hex),
+      buildPbrPipe(new THREE.Vector3(10.9, 3.95, -0.25), new THREE.Vector3(10.9, 3.95, 1.5), 0.042, UTILITY_CONFIG.data.hex)
     );
 
-    // GAS (Yellow): MP-Gas Main + Jog toward P-03 Electric Conflict
+    // GAS (MDPE Yellow/Gold + Curb House Service Sub-Taps)
     utilityGroups.gas.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, -1.42, 1.45), new THREE.Vector3(14.8, -1.38, 1.45), 0.17, UTILITY_CONFIG.gas.hex),
-      buildWireframeTube(new THREE.Vector3(-4.0, -1.45, 1.45), new THREE.Vector3(-1.8, -1.42, 0.9), 0.15, UTILITY_CONFIG.gas.hex),
-      buildWireframeTube(new THREE.Vector3(-1.8, -1.42, 0.9), new THREE.Vector3(1.5, -1.44, 1.45), 0.15, UTILITY_CONFIG.gas.hex)
+      buildPbrPipe(new THREE.Vector3(-12.5, -1.42, 1.45), new THREE.Vector3(14.8, -1.38, 1.45), 0.16, UTILITY_CONFIG.gas.hex, { metalness: 0.2, roughness: 0.42, flanges: true }),
+      buildPbrPipe(new THREE.Vector3(-4.0, -1.45, 1.45), new THREE.Vector3(-1.8, -1.42, 0.9), 0.14, UTILITY_CONFIG.gas.hex, { metalness: 0.2, roughness: 0.42 }),
+      buildPbrPipe(new THREE.Vector3(-1.8, -1.42, 0.9), new THREE.Vector3(1.5, -1.44, 1.45), 0.14, UTILITY_CONFIG.gas.hex, { metalness: 0.2, roughness: 0.42 }),
+      buildPbrPipe(new THREE.Vector3(-5.2, -1.42, 1.45), new THREE.Vector3(-5.2, -0.75, 4.75), 0.042, '#FDE047'),
+      buildPbrPipe(new THREE.Vector3(2.4, -1.41, 1.45), new THREE.Vector3(2.4, -0.75, 4.75), 0.042, '#FDE047'),
+      buildPbrPipe(new THREE.Vector3(10.9, -1.38, 1.45), new THREE.Vector3(10.9, -0.75, 4.75), 0.042, '#FDE047')
     );
 
-    // SEWER (Brown): Deep Sloping Gravity Trunk + Manhole Connector Lateral
+    // SEWER (Deep Sloping Concrete Trunk + Roadside Storm Drains + House Gully Laterals)
     utilityGroups.sewer.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, -3.25, 2.75), new THREE.Vector3(14.8, -3.95, 2.75), 0.30, UTILITY_CONFIG.sewer.hex),
-      buildWireframeTube(new THREE.Vector3(-6.4, -3.4, -2.95), new THREE.Vector3(-6.4, -3.45, 2.75), 0.24, UTILITY_CONFIG.sewer.hex),
-      buildWireframeTube(new THREE.Vector3(-1.8, -2.35, 1.35), new THREE.Vector3(-1.8, -3.48, 2.75), 0.20, UTILITY_CONFIG.sewer.hex)
+      buildPbrPipe(new THREE.Vector3(-12.5, -3.25, 2.75), new THREE.Vector3(14.8, -3.95, 2.75), 0.3, UTILITY_CONFIG.sewer.hex, { metalness: 0.08, roughness: 0.85, flanges: true }),
+      buildPbrPipe(new THREE.Vector3(-6.4, -3.4, -2.95), new THREE.Vector3(-6.4, -3.45, 2.75), 0.24, UTILITY_CONFIG.sewer.hex, { metalness: 0.08, roughness: 0.85 }),
+      buildPbrPipe(new THREE.Vector3(-1.8, -2.35, 1.35), new THREE.Vector3(-1.8, -3.48, 2.75), 0.2, UTILITY_CONFIG.sewer.hex, { metalness: 0.08, roughness: 0.85 }),
+      // Twin curb stormwater gutter sub-drains + property gully drops
+      buildPbrPipe(new THREE.Vector3(-12.5, -1.1, -4.15), new THREE.Vector3(14.8, -1.3, -4.15), 0.11, '#78716C', { metalness: 0.15 }),
+      buildPbrPipe(new THREE.Vector3(-12.5, -1.1, 4.15), new THREE.Vector3(14.8, -1.3, 4.15), 0.11, '#78716C', { metalness: 0.15 }),
+      buildPbrPipe(new THREE.Vector3(-3.8, -1.25, 4.75), new THREE.Vector3(-3.8, -3.42, 2.75), 0.07, '#A39857'),
+      buildPbrPipe(new THREE.Vector3(9.4, -1.25, 4.75), new THREE.Vector3(9.4, -3.78, 2.75), 0.07, '#A39857')
     );
 
     for (const u of Object.keys(utilityGroups) as StreetUtilityType[]) {
@@ -331,7 +389,7 @@ export function StreetAScene3D({
     }
     utilityGroupsRef.current = utilityGroups;
 
-    // 5. Clickable Glowing Pulsing Marker Nodes (P-01 .. P-09)
+    // 6. Clickable Glowing Pulsing Marker Nodes (P-01 .. P-09)
     const markers: typeof markerObjectsRef.current = [];
     for (const pt of INSPECTION_POINTS) {
       const root = new THREE.Group();
@@ -340,21 +398,19 @@ export function StreetAScene3D({
       const primaryColor = new THREE.Color(UTILITY_CONFIG[pt.primaryUtility].hex);
       const coreMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.22, 18, 18),
-        new THREE.MeshBasicMaterial({ color: primaryColor })
+        new THREE.MeshStandardMaterial({ color: primaryColor, emissive: primaryColor, emissiveIntensity: 0.65 })
       );
       root.add(coreMesh);
 
-      // Vertical holographic drop-line up to road surface
       const dropLine = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([
           new THREE.Vector3(0, 0, 0),
           new THREE.Vector3(0, 0.22 - pt.scenePosition[1], 0),
         ]),
-        new THREE.LineBasicMaterial({ color: '#67E8F9', transparent: true, opacity: 0.45 })
+        new THREE.LineBasicMaterial({ color: '#E196A1', transparent: true, opacity: 0.45 })
       );
       root.add(dropLine);
 
-      // Single ring or nested Multi-Ring Marker when multiple utilities cross
       const rings: THREE.Mesh[] = [];
       const utilsToRing = pt.utilitiesPresent.length > 1 ? pt.utilitiesPresent : [pt.primaryUtility];
       utilsToRing.forEach((u, idx) => {
@@ -379,13 +435,12 @@ export function StreetAScene3D({
         new THREE.MeshBasicMaterial({
           color: primaryColor,
           transparent: true,
-          opacity: 0.18,
+          opacity: 0.2,
           depthWrite: false,
         })
       );
       root.add(halo);
 
-      // Generous invisible raycast collider so markers are effortless to hover/click
       const hitMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.68, 12, 12),
         new THREE.MeshBasicMaterial({ visible: false })
@@ -398,7 +453,7 @@ export function StreetAScene3D({
     }
     markerObjectsRef.current = markers;
 
-    // 6. Raycasting Hover & Click Handling
+    // 7. Raycasting Hover & Click
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -432,15 +487,14 @@ export function StreetAScene3D({
 
     const onPointerUp = (ev: PointerEvent) => {
       const dragDist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
-      if (dragDist > 6) return; // was orbit drag, not click
+      if (dragDist > 6) return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(markers.map((m) => m.hitMesh), false);
       if (hits.length > 0) {
-        const pid = hits[0].object.userData.pointId as string;
-        onSelectPoint(pid);
+        onSelectPoint(hits[0].object.userData.pointId as string);
       }
     };
 
@@ -458,13 +512,11 @@ export function StreetAScene3D({
     };
     window.addEventListener('resize', onResize);
 
-    // 7. Render & Pulsing Marker + Smooth 420ms Camera Fly-To Loop
     let animId = 0;
     const animate = (now: number) => {
       animId = requestAnimationFrame(animate);
       const t = now * 0.0025;
 
-      // Smooth camera interpolation (420ms cubic ease-out)
       const camAnim = camAnimRef.current;
       if (camAnim?.active) {
         const elapsed = now - camAnim.startTime;
@@ -475,13 +527,12 @@ export function StreetAScene3D({
         if (raw >= 1) camAnim.active = false;
       }
 
-      // Pulse & enlarge hovered / selected markers
       for (const m of markers) {
         const isHov = hoveredIdRef.current === m.point.id;
         const isSel = selectedRef.current === m.point.id;
         const targetScale = isSel ? 1.55 : isHov ? 1.42 : 1 + Math.sin(t * 1.4 + m.point.scenePosition[0]) * 0.1;
         m.root.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.18);
-        (m.halo.material as THREE.MeshBasicMaterial).opacity = isSel ? 0.45 : isHov ? 0.35 : 0.16 + Math.sin(t * 2) * 0.06;
+        (m.halo.material as THREE.MeshBasicMaterial).opacity = isSel ? 0.45 : isHov ? 0.35 : 0.18 + Math.sin(t * 2) * 0.06;
         m.rings.forEach((r, idx) => {
           r.rotation.z = t * (idx % 2 === 0 ? 0.45 : -0.35);
         });
@@ -499,6 +550,13 @@ export function StreetAScene3D({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
+          obj.geometry?.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material?.dispose();
+        }
+      });
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -507,7 +565,6 @@ export function StreetAScene3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync Layer Visibility toggles with 3D Pipe Groups
   useEffect(() => {
     const groups = utilityGroupsRef.current;
     if (!groups) return;
@@ -517,7 +574,6 @@ export function StreetAScene3D({
     if (slabGroupRef.current) slabGroupRef.current.visible = showRoadSlab;
   }, [visibleUtilities, showRoadSlab]);
 
-  // Smooth Camera Zoom on Selected Point / Return to Original View on Close
   useEffect(() => {
     const camera = cameraRef.current;
     const controls = controlsRef.current;
@@ -552,27 +608,24 @@ export function StreetAScene3D({
   return (
     <div
       className={`relative w-full h-full transition-all duration-400 ${
-        isModalOpen ? 'brightness-[0.42] blur-[1px]' : 'brightness-100'
+        isModalOpen ? 'brightness-[0.38] blur-[1px]' : 'brightness-100'
       }`}
     >
       <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
-      {/* Marker Hover Tooltip */}
       {hoveredInfo && (
         <div
-          className="fixed z-40 pointer-events-none px-3 py-1.5 rounded-[3px] bg-[#071024]/95 border border-cyan-400/60 text-cyan-50 text-[12px] font-mono shadow-[0_0_16px_rgba(34,211,238,0.28)] whitespace-nowrap"
+          className="fixed z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-[#120E11]/94 backdrop-blur-md border border-[#E196A1]/50 text-white text-[11.5px] font-mono shadow-[0_12px_32px_rgba(0,0,0,0.65)] whitespace-nowrap"
           style={{
-            left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 280 : 900), hoveredInfo.x + 14),
+            left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 300 : 900), hoveredInfo.x + 14),
             top: Math.max(16, hoveredInfo.y - 36),
           }}
         >
-          <span className="font-semibold text-cyan-300">{hoveredInfo.point.id}</span>
-          <span className="text-slate-400"> · </span>
-          <span>
-            {hoveredInfo.point.utilitiesPresent.map((u) => UTILITY_CONFIG[u].label).join(' + ')}
-          </span>
-          <span className="text-slate-400"> · </span>
-          <span className="text-cyan-200">
+          <span className="font-bold text-[#E196A1]">{hoveredInfo.point.id}</span>
+          <span className="text-white/35"> · </span>
+          <span>{hoveredInfo.point.utilitiesPresent.map((u) => UTILITY_CONFIG[u].label).join(' + ')}</span>
+          <span className="text-white/35"> · </span>
+          <span className="text-[#F2C8CE]">
             {hoveredInfo.point.summaryDepthM >= 0 ? '+' : ''}
             {hoveredInfo.point.summaryDepthM.toFixed(2)} m
           </span>
