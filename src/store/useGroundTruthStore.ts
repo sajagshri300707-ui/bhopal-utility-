@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 import { getWardOfficer } from '@/lib/constants/wardOfficers';
 import type { FaultRepairEvent } from '@/lib/engines/faultHistory';
+import {
+  evaluateSingleSegmentStress,
+  type CompactSegmentStressResult,
+  type StressTestGlobalSummary,
+} from '@/lib/engines/stressTestEngine';
+import {
+  evaluateFull250StressSuite,
+  type StressSuiteReport,
+} from '@/lib/engines/stressSuite250';
 import type {
   FacilityHub,
   GraphTwinMeta,
@@ -170,6 +179,13 @@ interface GroundTruthState {
     hasRecordedDrift: boolean;
   } | null;
   complaintsModalOpen: boolean;
+  stressModalOpen: boolean;
+  stressRedMapActive: boolean;
+  stressResultsById: Map<string, CompactSegmentStressResult>;
+  stressEarliest10k: CompactSegmentStressResult[];
+  stressFailureWaves: UndergroundSegment[][];
+  stressSuiteReport: StressSuiteReport | null;
+  stressSummary: StressTestGlobalSummary;
 
   loadGraphTwin: () => Promise<void>;
   hydrateOpsState: () => void;
@@ -209,6 +225,11 @@ interface GroundTruthState {
     patch: PipelineSegmentPatch,
     summary: string
   ) => void;
+  setStressModalOpen: (v: boolean) => void;
+  setStressRedMapActive: (v: boolean) => void;
+  skipStressWaveToEnd: () => void;
+  runCitywideStressTest: () => void;
+  resetStressTest: () => void;
 }
 
 type RawSegmentRow = [
@@ -234,6 +255,36 @@ type RawSegmentRow = [
 type RawRiserRow = [number, number, number, number, number, number];
 
 let loadStarted = false;
+let activeStressToken = 0;
+let finishStressRampImmediately: (() => void) | null = null;
+
+function createIdleStressSummary(): StressTestGlobalSummary {
+  return {
+    status: 'idle',
+    progressPct: 0,
+    currentLoadMultiplier: 1.0,
+    testedCount: 0,
+    totalCount: 0,
+    failedCountAtCurrentLoad: 0,
+    earlyFragileCount: 0,
+    moderateCount: 0,
+    resilientCount: 0,
+    activeWaveIndex: 0,
+    totalWaves: 12,
+    currentWaveTitle: 'Idle — Click Test on Stress to launch live progressive failure simulation',
+    conditionsEvaluated: 0,
+    cohortByUtility: {
+      water: { total: 0, earlyFail: 0, avgFailX: 0 },
+      sewage: { total: 0, earlyFail: 0, avgFailX: 0 },
+      electricity: { total: 0, earlyFail: 0, avgFailX: 0 },
+      gas: { total: 0, earlyFail: 0, avgFailX: 0 },
+      telecom: { total: 0, earlyFail: 0, avgFailX: 0 },
+    },
+    earliestFailures: [],
+    curvePoints: [],
+    ranAtTimestamp: null,
+  };
+}
 
 function persistOps(st: Pick<GroundTruthState, 'dispatchRecords' | 'lodgedComplaints' | 'customRepairsById' | 'mapOverridesById' | 'mapUpdates'>) {
   if (typeof window === 'undefined') return;
@@ -326,6 +377,13 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
   activeDispatchTarget: null,
   activeMapUpdateTarget: null,
   complaintsModalOpen: false,
+  stressModalOpen: false,
+  stressRedMapActive: false,
+  stressResultsById: new Map(),
+  stressEarliest10k: [],
+  stressFailureWaves: [],
+  stressSuiteReport: null,
+  stressSummary: createIdleStressSummary(),
 
   hydrateOpsState: () => {
     if (get().opsHydrated || typeof window === 'undefined') return;
@@ -647,4 +705,290 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
         activeMapUpdateTarget: null,
       };
     }),
+
+  setStressModalOpen: (v) => set({ stressModalOpen: v }),
+
+  setStressRedMapActive: (v) => set({ stressRedMapActive: v }),
+
+  resetStressTest: () => {
+    activeStressToken++;
+    finishStressRampImmediately = null;
+    set((st) => ({
+      stressModalOpen: false,
+      stressRedMapActive: false,
+      stressResultsById: new Map(),
+      stressEarliest10k: [],
+      stressFailureWaves: [],
+      stressSuiteReport: null,
+      stressSummary: createIdleStressSummary(),
+      mapRevision: st.mapRevision + 1,
+    }));
+  },
+
+  skipStressWaveToEnd: () => {
+    if (finishStressRampImmediately) {
+      finishStressRampImmediately();
+    }
+  },
+
+  runCitywideStressTest: () => {
+    const state = get();
+    const allSegments = Array.from(state.segmentsById.values());
+    const totalCount = allSegments.length;
+    if (totalCount === 0) return;
+
+    const token = ++activeStressToken;
+    finishStressRampImmediately = null;
+    const customRepairs = state.customRepairsById;
+    const batchSize = 18000;
+    const allResults: CompactSegmentStressResult[] = [];
+    const resultsMap = new Map<string, CompactSegmentStressResult>();
+
+    const runningEarlyHeap: CompactSegmentStressResult[] = [];
+    let cursor = 0;
+
+    set({
+      stressModalOpen: false,
+      stressRedMapActive: true,
+      stressFailureWaves: [],
+      stressSummary: {
+        ...createIdleStressSummary(),
+        status: 'running',
+        totalCount,
+        totalWaves: 12,
+        activeWaveIndex: 0,
+        currentWaveTitle: 'Evaluating 6 physical axes & 250 benchmark conditions across city graph...',
+        conditionsEvaluated: 0,
+        currentLoadMultiplier: 1.0,
+        progressPct: 2,
+      },
+    });
+
+    const stepEvalBatch = () => {
+      if (token !== activeStressToken) return;
+
+      const end = Math.min(cursor + batchSize, totalCount);
+      for (let i = cursor; i < end; i++) {
+        const seg = allSegments[i];
+        const res = evaluateSingleSegmentStress(seg, customRepairs[seg.id] || []);
+        allResults.push(res);
+        resultsMap.set(seg.id, res);
+        if (res.firstFailMultiplier <= 1.38 && runningEarlyHeap.length < 180) {
+          runningEarlyHeap.push(res);
+        }
+      }
+      cursor = end;
+      const evalPct = Math.max(3, Math.round((cursor / totalCount) * 14));
+      runningEarlyHeap.sort((a, b) => a.firstFailMultiplier - b.firstFailMultiplier);
+
+      set((st) => ({
+        stressSummary: {
+          ...st.stressSummary,
+          status: 'running',
+          testedCount: cursor,
+          totalCount,
+          progressPct: evalPct,
+          currentLoadMultiplier: 1.0,
+          earliestFailures: runningEarlyHeap.slice(0, 60),
+        },
+      }));
+
+      if (cursor < totalCount) {
+        setTimeout(stepEvalBatch, 16);
+        return;
+      }
+
+      // Phase 2: Global ranking + cohort analytics + 250-condition matrix evaluation
+      allResults.sort((a, b) => {
+        if (a.firstFailMultiplier !== b.firstFailMultiplier) {
+          return a.firstFailMultiplier - b.firstFailMultiplier;
+        }
+        return b.stressRiskDelta - a.stressRiskDelta;
+      });
+
+      const cohortAcc: Record<UtilityLayer, { total: number; earlyFail: number; sumX: number }> = {
+        water: { total: 0, earlyFail: 0, sumX: 0 },
+        sewage: { total: 0, earlyFail: 0, sumX: 0 },
+        electricity: { total: 0, earlyFail: 0, sumX: 0 },
+        gas: { total: 0, earlyFail: 0, sumX: 0 },
+        telecom: { total: 0, earlyFail: 0, sumX: 0 },
+      };
+
+      let earlyFragileCount = 0;
+      let moderateCount = 0;
+      let resilientCount = 0;
+
+      const stepCount = 27;
+      const curveBuckets = new Array<number>(stepCount).fill(0);
+
+      for (let i = 0; i < allResults.length; i++) {
+        const res = allResults[i];
+        res.rank = i + 1;
+        const c = cohortAcc[res.utility];
+        c.total++;
+        c.sumX += res.firstFailMultiplier;
+        if (res.firstFailMultiplier <= 1.4) {
+          earlyFragileCount++;
+          c.earlyFail++;
+        } else if (res.firstFailMultiplier <= 2.0) {
+          moderateCount++;
+        } else {
+          resilientCount++;
+        }
+
+        const bucketIdx = Math.min(
+          stepCount - 1,
+          Math.max(0, Math.ceil((res.firstFailMultiplier - 1.0) / 0.1))
+        );
+        curveBuckets[bucketIdx]++;
+      }
+
+      let cumulativeFailed = 0;
+      const fullCurve: { loadX: number; failedPct: number }[] = [];
+      for (let b = 0; b < stepCount; b++) {
+        cumulativeFailed += curveBuckets[b];
+        fullCurve.push({
+          loadX: Number((1.0 + b * 0.1).toFixed(2)),
+          failedPct: Number(((cumulativeFailed / totalCount) * 100).toFixed(1)),
+        });
+      }
+
+      const cohortByUtility = {
+        water: {
+          total: cohortAcc.water.total,
+          earlyFail: cohortAcc.water.earlyFail,
+          avgFailX: cohortAcc.water.total ? Number((cohortAcc.water.sumX / cohortAcc.water.total).toFixed(2)) : 0,
+        },
+        sewage: {
+          total: cohortAcc.sewage.total,
+          earlyFail: cohortAcc.sewage.earlyFail,
+          avgFailX: cohortAcc.sewage.total ? Number((cohortAcc.sewage.sumX / cohortAcc.sewage.total).toFixed(2)) : 0,
+        },
+        electricity: {
+          total: cohortAcc.electricity.total,
+          earlyFail: cohortAcc.electricity.earlyFail,
+          avgFailX: cohortAcc.electricity.total
+            ? Number((cohortAcc.electricity.sumX / cohortAcc.electricity.total).toFixed(2))
+            : 0,
+        },
+        gas: {
+          total: cohortAcc.gas.total,
+          earlyFail: cohortAcc.gas.earlyFail,
+          avgFailX: cohortAcc.gas.total ? Number((cohortAcc.gas.sumX / cohortAcc.gas.total).toFixed(2)) : 0,
+        },
+        telecom: {
+          total: cohortAcc.telecom.total,
+          earlyFail: cohortAcc.telecom.earlyFail,
+          avgFailX: cohortAcc.telecom.total ? Number((cohortAcc.telecom.sumX / cohortAcc.telecom.total).toFixed(2)) : 0,
+        },
+      };
+
+      const latestState = get();
+      const suiteReport = evaluateFull250StressSuite({
+        segmentsByUtility: latestState.segmentsByUtility,
+        stressResultsById: resultsMap,
+        risers: latestState.risers,
+        hubs: latestState.hubs,
+      });
+
+      // Partition sorted conduits into 12 ordered red-map waves (earliest failing hotspots ignite FIRST)
+      const waveBoundaries = [0.03, 0.07, 0.13, 0.21, 0.30, 0.40, 0.51, 0.62, 0.73, 0.84, 0.93, 1.0];
+      const waves: UndergroundSegment[][] = [];
+      let prevIdx = 0;
+      for (const frac of waveBoundaries) {
+        const endIdx = Math.min(allResults.length, Math.round(frac * allResults.length));
+        const waveSegs: UndergroundSegment[] = [];
+        for (let k = prevIdx; k < endIdx; k++) {
+          const s = latestState.segmentsById.get(allResults[k].segmentId);
+          if (s) waveSegs.push(s);
+        }
+        waves.push(waveSegs);
+        prevIdx = endIdx;
+      }
+
+      // Attach full computed tables immediately so hovering/clicking any turning-red pipe shows live data!
+      set((st) => ({
+        stressResultsById: resultsMap,
+        stressEarliest10k: allResults.slice(0, 10000),
+        stressFailureWaves: waves,
+        stressSuiteReport: suiteReport,
+        mapRevision: st.mapRevision + 1,
+      }));
+
+      const waveSpecs = [
+        { loadX: 1.12, cond: 22, title: 'Wave 1/12 · W-002 Morning Peak & W-049 Sewer Crossings (Critical Old Hotspots)' },
+        { loadX: 1.25, cond: 45, title: 'Wave 2/12 · S-002 10-Yr Storm & S-011 Trunk Surcharge Backups' },
+        { loadX: 1.40, cond: 70, title: 'Wave 3/12 · P-002 Heatwave +20% & P-029 45°C Ambient Derating' },
+        { loadX: 1.58, cond: 95, title: 'Wave 4/12 · G-020 Shallow Cover Dig-Ins & G-031 Cast-Iron Microcracks' },
+        { loadX: 1.78, cond: 118, title: 'Wave 5/12 · T-013 Metro Excavations & T-005 Shared-Duct Cuts' },
+        { loadX: 2.00, cond: 142, title: 'Wave 6/12 · W-013 Pump Restart Surge & W-020 Intermittent Hammer' },
+        { loadX: 2.25, cond: 165, title: 'Wave 7/12 · S-003 100-Yr Monsoon Cloudburst & Lake Backwater' },
+        { loadX: 2.52, cond: 188, title: 'Wave 8/12 · P-003 Heatwave +40% & P-012 Substation N-1 Loss' },
+        { loadX: 2.80, cond: 210, title: 'Wave 9/12 · W-050 Power->Pump Cascade & S-050 Indore Contamination' },
+        { loadX: 3.08, cond: 228, title: 'Wave 10/12 · W-010 Dual Trunk Bursts & G-010 High-Pressure Rupture' },
+        { loadX: 3.35, cond: 242, title: 'Wave 11/12 · P-023 Cable Joint Fatigue & Soil Swell Shear' },
+        { loadX: 3.60, cond: 250, title: 'Wave 12/12 · 3.60x Terminal Exhaustion — All Conduits Failed (250/250 Tests)' },
+      ];
+
+      const top60 = allResults.slice(0, 60);
+      let cumulativeWaveSegs = 0;
+      let waveIdx = 0;
+
+      const commitWaveState = (idx: number) => {
+        const spec = waveSpecs[idx];
+        cumulativeWaveSegs = waves.slice(0, idx + 1).reduce((sum, w) => sum + w.length, 0);
+        const isLast = idx === waveSpecs.length - 1;
+        const pct = isLast ? 100 : 18 + Math.round(((idx + 1) / waveSpecs.length) * 80);
+        const curveSlice = fullCurve.filter((pt) => pt.loadX <= spec.loadX + 0.001);
+        const liveEarly = top60.filter((r) => r.firstFailMultiplier <= spec.loadX);
+
+        set({
+          stressSummary: {
+            status: isLast ? 'completed' : 'running',
+            progressPct: pct,
+            currentLoadMultiplier: spec.loadX,
+            testedCount: totalCount,
+            totalCount,
+            failedCountAtCurrentLoad: isLast ? totalCount : cumulativeWaveSegs,
+            earlyFragileCount,
+            moderateCount,
+            resilientCount,
+            activeWaveIndex: idx + 1,
+            totalWaves: 12,
+            currentWaveTitle: spec.title,
+            conditionsEvaluated: spec.cond,
+            cohortByUtility,
+            earliestFailures: liveEarly.length > 0 ? liveEarly : top60.slice(0, 12),
+            curvePoints: curveSlice,
+            ranAtTimestamp: isLast
+              ? `${new Date().toLocaleTimeString('en-IN', { hour12: false })} IST`
+              : null,
+          },
+        });
+        if (isLast) {
+          finishStressRampImmediately = null;
+        }
+      };
+
+      finishStressRampImmediately = () => {
+        if (token !== activeStressToken) return;
+        activeStressToken++;
+        commitWaveState(waveSpecs.length - 1);
+      };
+
+      const stepVisualWave = () => {
+        if (token !== activeStressToken) return;
+        commitWaveState(waveIdx);
+        const isLast = waveIdx === waveSpecs.length - 1;
+        waveIdx++;
+        if (!isLast) {
+          setTimeout(stepVisualWave, 700);
+        }
+      };
+
+      setTimeout(stepVisualWave, 40);
+    };
+
+    setTimeout(stepEvalBatch, 16);
+  },
 }));

@@ -13,8 +13,10 @@ import {
   Droplets,
   FileDown,
   FileText,
+  Flame,
   Gauge,
   Image as ImageIcon,
+  IndianRupee,
   Layers,
   MapPin,
   Radar,
@@ -37,6 +39,7 @@ import { CorridorCutaway3D } from '@/components/streetA/CorridorCutaway3D';
 import { buildCorridorSensorSuite } from '@/lib/engines/sensorTelemetry';
 import { getWardOfficer } from '@/lib/constants/wardOfficers';
 import { evaluatePointFaultHistory } from '@/lib/engines/faultHistory';
+import { hydrateSegmentStressDetails } from '@/lib/engines/stressTestEngine';
 import { APP_REFERENCE_DATE, useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 interface CrossSectionModalProps {
@@ -61,12 +64,16 @@ export function CrossSectionModal({
   const [activeTab, setActiveTab] = useState<InspectorTab>('overview');
 
   const {
+    segmentsById,
+    stressResultsById,
     customRepairsById,
     lodgedComplaints,
     openDispatchModal,
     openMapUpdateModal,
     setComplaintsModalOpen,
     ensureMissedInspectionComplaint,
+    setStressModalOpen,
+    runCitywideStressTest,
   } = useGroundTruthStore();
 
   useEffect(() => {
@@ -107,6 +114,14 @@ export function CrossSectionModal({
     if (!point) return null;
     return evaluatePointFaultHistory(point, customRepairsById[point.id] || []);
   }, [point, customRepairsById]);
+
+  const stressDetails = useMemo(() => {
+    if (!point) return null;
+    const seg = segmentsById.get(point.id);
+    const compact = stressResultsById.get(point.id);
+    if (!seg || !compact) return null;
+    return hydrateSegmentStressDetails(seg, compact);
+  }, [point, segmentsById, stressResultsById]);
 
   if (!point || !sensorSuite || !faultSummary) return null;
   const activeComplaintsCount = lodgedComplaints.filter((c) => c.status !== 'RESOLVED').length;
@@ -1276,6 +1291,108 @@ export function CrossSectionModal({
                         ))
                       )}
                     </div>
+                  </div>
+
+                  {/* Stress Test Telemetry & Lowest-Effort / Lowest-Cost Municipal Measures */}
+                  <div className="p-3.5 rounded-2xl border border-white/[0.09] bg-[#141013]/88 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#E196A1] flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5 text-[#ECC0C7]" />
+                        Stress Test Telemetry &amp; Municipal Prevention
+                      </span>
+                      {stressDetails && (
+                        <span className="font-mono text-[10px] font-bold text-rose-300">
+                          {stressDetails.firstFailMultiplier.toFixed(2)}x Fail
+                          {stressDetails.rank ? ` · Rank #${stressDetails.rank}` : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    {stressDetails ? (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-1.5 font-mono text-[9.5px]">
+                          {stressDetails.allAxisBreakdowns.map((b) => {
+                            const isPrimary = b.axis.code === stressDetails.primaryAxis.code;
+                            return (
+                              <div
+                                key={b.axis.code}
+                                className={`rounded-xl border p-2 ${
+                                  isPrimary
+                                    ? 'border-rose-500/55 bg-rose-950/35'
+                                    : b.earlyBreach
+                                    ? 'border-amber-500/40 bg-amber-950/20'
+                                    : 'border-white/[0.08] bg-[#0B090B]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between font-bold text-white">
+                                  <span>{b.axis.code} {b.axis.shortName}</span>
+                                  <span className={isPrimary ? 'text-rose-300' : b.earlyBreach ? 'text-amber-300' : 'text-emerald-300'}>
+                                    {b.failAt.toFixed(2)}x
+                                  </span>
+                                </div>
+                                <div className="text-[9px] text-white/60 mt-0.5 font-sans leading-snug">{b.note}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-2.5 space-y-2">
+                          <div className="text-[9.5px] font-mono uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            Lowest-Effort &amp; Lowest-Cost Civic Safeguards
+                          </div>
+                          {stressDetails.mitigations.map((m, idx) => (
+                            <div key={`${m.axisCode}-${idx}`} className="rounded-lg bg-[#0B090B]/90 border border-white/[0.08] p-2 space-y-1 text-[10px]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-white">
+                                  [{m.axisCode}] {m.actionTitle}
+                                </span>
+                                {m.zeroDigging && (
+                                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-200 font-mono text-[8px] font-bold">
+                                    ZERO DIG
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-white/70 leading-snug">{m.explanation}</div>
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] text-emerald-200">
+                                <span className="inline-flex items-center gap-0.5">
+                                  <IndianRupee className="w-2.5 h-2.5" /> Est: {m.estimatedCostInr}
+                                </span>
+                                <span className="text-[#F2C8CE]">Saves: {m.avoidedBurstCostInr}</span>
+                                <span className="text-white/60">Effort: {m.crewEffort}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            setStressModalOpen(true);
+                          }}
+                          className="w-full py-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] hover:border-[#E196A1]/50 text-[10px] font-mono text-[#F2C8CE] transition-colors"
+                        >
+                          Open Citywide Stress Lab Overview
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl bg-[#0B090B] border border-white/[0.08] p-3 space-y-2">
+                        <p className="text-[10.5px] text-white/65 leading-snug">
+                          Citywide multi-axis stress sweep has not yet been executed on all loaded pipes. Run it to attach full ST-1..ST-6 yield metrics and lowest-cost preventive fixes here.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            runCitywideStressTest();
+                          }}
+                          className="w-full py-1.5 rounded-full bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] text-[11px] font-semibold hover:brightness-105 transition-all"
+                        >
+                          Test on Stress (All Loaded Pipes)
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Field Notes & Inspection Compliance Rule */}

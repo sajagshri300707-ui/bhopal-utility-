@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ClipboardList, MapPin, RotateCcw, Search } from 'lucide-react';
+import { Activity, ClipboardList, FileBarChart2, Flame, MapPin, RotateCcw, Search } from 'lucide-react';
 import { UTILITY_BY_ID } from '@/lib/constants/colors';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
@@ -27,12 +27,16 @@ export function TopControlBar() {
     lodgedComplaints,
     selectedSegmentId,
     segmentsById,
+    stressSummary,
     hydrateOpsState,
     setSelectedWardFilter,
     selectSegment,
     triggerCameraReset,
     setComplaintsModalOpen,
     openMapUpdateModal,
+    setStressModalOpen,
+    runCitywideStressTest,
+    resetStressTest,
   } = useGroundTruthStore();
 
   useEffect(() => {
@@ -197,6 +201,58 @@ export function TopControlBar() {
             <MapPin className="w-3 h-3 text-[#E196A1]" />
             <span>Update Map</span>
           </button>
+
+          {/* Exhaustive Multi-Axis Stress Test Trigger -> Morphs to View Stress Report */}
+          <button
+            type="button"
+            onClick={() => {
+              if (stressSummary.status === 'idle') {
+                runCitywideStressTest();
+              } else if (stressSummary.status === 'completed') {
+                setStressModalOpen(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-mono font-semibold transition-all shrink-0 whitespace-nowrap border ${
+              stressSummary.status === 'running'
+                ? 'border-rose-400 bg-rose-500/25 text-rose-100 animate-pulse cursor-wait'
+                : stressSummary.status === 'completed'
+                ? 'border-[#ECC0C7] bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] shadow-[0_0_20px_rgba(225,150,161,0.35)] hover:brightness-105'
+                : 'border-[#E196A1]/60 bg-gradient-to-b from-[#ECC0C7]/20 to-[#CE7A87]/10 text-[#F2C8CE] hover:border-[#ECC0C7]'
+            }`}
+            title={
+              stressSummary.status === 'completed'
+                ? 'Open 250-Condition Comprehensive Stress Test Report & Precautionary Plan'
+                : 'Start progressive live stress wave across all loaded conduits'
+            }
+          >
+            {stressSummary.status === 'completed' ? (
+              <>
+                <FileBarChart2 className="w-3 h-3" />
+                <span>View Stress Report</span>
+              </>
+            ) : (
+              <>
+                <Flame className="w-3 h-3 text-[#ECC0C7]" />
+                <span>
+                  {stressSummary.status === 'running'
+                    ? `Stressing ${stressSummary.progressPct}%`
+                    : 'Test on Stress'}
+                </span>
+              </>
+            )}
+          </button>
+
+          {stressSummary.status !== 'idle' && (
+            <button
+              type="button"
+              onClick={resetStressTest}
+              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-mono border border-white/[0.14] bg-[#090709]/85 text-white/75 hover:text-white hover:border-rose-400/50 transition-colors shrink-0 whitespace-nowrap"
+              title="Clear stress failure overlay & reset map back to initial state"
+            >
+              <RotateCcw className="w-3 h-3 text-[#E196A1]" />
+              <span>Reset</span>
+            </button>
+          )}
 
           {loadingStatus && (
             <div className="hidden 2xl:block px-2 py-1 rounded-full bg-[#E196A1]/15 border border-[#E196A1]/30 text-[10px] font-mono text-[#F2C8CE] shrink-0 whitespace-nowrap">

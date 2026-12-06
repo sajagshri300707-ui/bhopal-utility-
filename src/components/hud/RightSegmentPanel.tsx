@@ -7,11 +7,14 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Flame,
+  IndianRupee,
   MapPin,
   Paperclip,
   Radar,
   Radio,
   Send,
+  ShieldCheck,
   UserCheck,
   Waves,
   Wrench,
@@ -21,6 +24,7 @@ import { UTILITY_BY_ID, riskScoreToHex } from '@/lib/constants/colors';
 import { getWardOfficer } from '@/lib/constants/wardOfficers';
 import { computeCorridorTelemetry } from '@/lib/engines/corridorPhysics';
 import { computeSegmentRisk } from '@/lib/engines/predictor';
+import { hydrateSegmentStressDetails } from '@/lib/engines/stressTestEngine';
 import { APP_REFERENCE_DATE, useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 export function RightSegmentPanel() {
@@ -33,12 +37,16 @@ export function RightSegmentPanel() {
     customRepairsById,
     lodgedComplaints,
     mapRevision,
+    stressResultsById,
+    stressSummary,
     selectSegment,
     setCrossSectionModalOpen,
     openDispatchModal,
     openMapUpdateModal,
     setComplaintsModalOpen,
     ensureMissedInspectionComplaint,
+    setStressModalOpen,
+    runCitywideStressTest,
   } = useGroundTruthStore();
 
   const seg = useMemo(() => {
@@ -75,10 +83,20 @@ export function RightSegmentPanel() {
     }
   }, [seg, schedule, ensureMissedInspectionComplaint]);
 
+  const stressResult = useMemo(() => {
+    if (!seg) return null;
+    return stressResultsById.get(seg.id) || null;
+  }, [seg, stressResultsById]);
+
+  const stressDetails = useMemo(() => {
+    if (!seg || !stressResult) return null;
+    return hydrateSegmentStressDetails(seg, stressResult);
+  }, [seg, stressResult]);
+
   if (!seg || !telemetry || !officer || !schedule) return null;
 
   const customRepairs = customRepairsById[seg.id] || [];
-  const risk = computeSegmentRisk(seg, customRepairs);
+  const risk = computeSegmentRisk(seg, customRepairs, stressResult);
   const utilMeta = UTILITY_BY_ID[seg.utility];
   const riskColor = riskScoreToHex(risk.riskScore);
   const latestDispatch = dispatchRecords.find((d) => d.segmentId === seg.id) || null;
@@ -344,6 +362,111 @@ export function RightSegmentPanel() {
             );
           })}
         </div>
+      </div>
+
+      {/* Attached Stress Test Telemetry & Lowest-Cost Prevention */}
+      <div className="p-3.5 border-b border-white/[0.08] space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#E196A1] flex items-center gap-1.5">
+            <Flame className="w-3 h-3 text-[#ECC0C7]" />
+            Stress Test Telemetry
+          </span>
+          {stressDetails ? (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[8.5px] font-mono font-bold border ${
+                stressDetails.failureTier === 'FIRST-TO-FAIL'
+                  ? 'border-rose-500/55 bg-rose-950/50 text-rose-200'
+                  : stressDetails.failureTier === 'EARLY FRAGILE'
+                  ? 'border-amber-500/50 bg-amber-950/40 text-amber-200'
+                  : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+              }`}
+            >
+              {stressDetails.failureTier}
+              {stressDetails.rank ? ` · #${stressDetails.rank}` : ''}
+            </span>
+          ) : (
+            <span className="text-[9px] font-mono text-white/45">
+              {stressSummary.status === 'running' ? `Sweeping ${stressSummary.progressPct}%` : 'Not yet swept'}
+            </span>
+          )}
+        </div>
+
+        {stressDetails ? (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+              <div className="rounded-lg bg-[#090709] border border-white/[0.08] p-2">
+                <div className="text-[8.5px] text-white/45">First Failure Load</div>
+                <div className="text-[13px] font-bold text-rose-300 tabular">
+                  {stressDetails.firstFailMultiplier.toFixed(2)}x
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#090709] border border-white/[0.08] p-2">
+                <div className="text-[8.5px] text-white/45">Failed First On</div>
+                <div className="text-[11px] font-bold text-[#F2C8CE] truncate">
+                  {stressDetails.primaryAxis.code} {stressDetails.primaryAxis.shortName}
+                </div>
+              </div>
+            </div>
+
+            {stressDetails.earlyFailedAxes.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {stressDetails.earlyFailedAxes.map((item) => (
+                  <span
+                    key={item.axis.code}
+                    className="px-1.5 py-0.5 rounded bg-rose-950/45 border border-rose-500/35 text-[9px] font-mono text-rose-200"
+                  >
+                    {item.axis.code} {item.axis.shortName} ({item.failAt.toFixed(2)}x)
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {stressDetails.mitigations[0] && (
+              <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-2.5 space-y-1">
+                <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono text-emerald-300 font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" /> Low-Cost Municipal Fix
+                  </span>
+                  {stressDetails.mitigations[0].zeroDigging && (
+                    <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-[8px] text-emerald-200">
+                      ZERO DIG
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] font-semibold text-white">
+                  {stressDetails.mitigations[0].actionTitle}
+                </div>
+                <div className="flex items-center justify-between text-[9.5px] font-mono text-emerald-200/85 pt-0.5">
+                  <span className="inline-flex items-center gap-0.5">
+                    <IndianRupee className="w-2.5 h-2.5" /> Est: {stressDetails.mitigations[0].estimatedCostInr}
+                  </span>
+                  <span className="text-white/60">Saves {stressDetails.mitigations[0].avoidedBurstCostInr}</span>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setStressModalOpen(true)}
+              className="w-full py-1.5 px-3 rounded-lg border border-white/[0.1] bg-white/[0.04] hover:border-[#E196A1]/50 text-[10px] font-mono text-[#F2C8CE] transition-colors"
+            >
+              Open Full 6-Axis Stress Lab &amp; All Preventive Measures
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-[#090709] border border-white/[0.08] p-2.5 space-y-2">
+            <p className="text-[10px] text-white/65 leading-snug">
+              Run citywide exhaustion testing to apply all 6 stress axes, attach failure rankings here, and calculate lowest-cost civic safeguards.
+            </p>
+            <button
+              type="button"
+              onClick={runCitywideStressTest}
+              className="w-full py-1.5 px-3 rounded-full bg-gradient-to-b from-[#ECC0C7] via-[#DF97A2] to-[#CE7A87] text-[#170C10] text-[10.5px] font-semibold hover:brightness-105 transition-all"
+            >
+              Test on Stress (All Loaded Pipes)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Nearby Utilities */}

@@ -9,6 +9,8 @@ import { DepthAndExagControls } from '@/components/hud/DepthAndExagControls';
 import { DispatchCrewModal } from '@/components/hud/DispatchCrewModal';
 import { ComplaintsRegisterModal } from '@/components/hud/ComplaintsRegisterModal';
 import { PipelineMapUpdateModal } from '@/components/hud/PipelineMapUpdateModal';
+import { StressDemoOverlay } from '@/components/hud/StressDemoOverlay';
+import { StressTestModal } from '@/components/hud/StressTestModal';
 import { CrossSectionModal } from '@/components/streetA/CrossSectionModal';
 import { buildBhopalLocationCrossSection } from '@/lib/engines/buildLocationCrossSection';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
@@ -146,6 +148,8 @@ export default function BhopalXRayTwinPage() {
       <DispatchCrewModal />
       <ComplaintsRegisterModal />
       <PipelineMapUpdateModal />
+      <StressDemoOverlay />
+      <StressTestModal />
 
       {loadError && (
         <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 cad-panel px-4 py-2 text-[12px] font-mono text-[#FCA5A5] border-[#DC2626]">

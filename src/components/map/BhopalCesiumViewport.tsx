@@ -216,6 +216,12 @@ export function BhopalCesiumViewport() {
   const mountedUtilitiesRef = useRef<Set<UtilityLayer>>(new Set());
   const riserPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
   const riskPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
+  const stressWavePrimsRef = useRef<CesiumType.Primitive[]>([]);
+  const stressWaveMetaRef = useRef<{ exag: number; maskKey: string; wavesRef: UndergroundSegment[][] | null }>({
+    exag: 5,
+    maskKey: '',
+    wavesRef: null,
+  });
   const highlightCollectionRef = useRef<CesiumType.PolylineCollection | null>(null);
   const hubCollectionRef = useRef<CesiumType.PointPrimitiveCollection | null>(null);
   const bhopalUpVecRef = useRef<CesiumType.Cartesian3 | null>(null);
@@ -242,6 +248,9 @@ export function BhopalCesiumViewport() {
     selectedSegmentId,
     flyToNonce,
     resetCameraNonce,
+    stressRedMapActive,
+    stressFailureWaves,
+    stressSummary,
     setHoveredSegment,
     selectSegment,
   } = useGroundTruthStore();
@@ -566,8 +575,12 @@ export function BhopalCesiumViewport() {
     for (const handle of builtBinsRef.current) {
       const { bin, primitives, materials, baseHex } = handle;
       const isShown = visibleUtilities[bin.utility];
-      const alpha = computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map');
-      const finalAlpha = bin.pipeRadiusM > 0 ? Math.min(0.95, alpha + 0.14) : alpha;
+      const waveDim =
+        stressRedMapActive && stressSummary.activeWaveIndex > 0
+          ? Math.max(0.24, 1 - stressSummary.activeWaveIndex * 0.06)
+          : 1.0;
+      const alpha = computeSliceAlpha(bin.binMeanDepthM, truthView === 'recorded_map') * waveDim;
+      const finalAlpha = bin.pipeRadiusM > 0 ? Math.min(0.95, alpha + 0.14 * waveDim) : alpha;
       const color = Cesium.Color.fromCssColorString(baseHex).withAlpha(finalAlpha);
       const shift = Cesium.Cartesian3.multiplyByScalar(upVec, bin.binMeanDepthM * (verticalExaggeration - 1), new Cesium.Cartesian3());
       const mm = Cesium.Matrix4.fromTranslation(shift);
@@ -582,7 +595,7 @@ export function BhopalCesiumViewport() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewerReady, verticalExaggeration, depthFocusM, visibleUtilities, globeAlpha, truthView, loadedUtilities]);
+  }, [viewerReady, verticalExaggeration, depthFocusM, visibleUtilities, globeAlpha, truthView, loadedUtilities, stressRedMapActive, stressSummary.activeWaveIndex]);
 
   // 4. Vertical Risers (manholes / valves / junctions) — debounced cleanly on vertical exaggeration
   useEffect(() => {
@@ -721,6 +734,100 @@ export function BhopalCesiumViewport() {
     viewer.scene.primitives.add(rp);
     riskPrimitiveRef.current = rp;
   }, [viewerReady, showRiskHeatmap, visibleUtilities, segmentsByUtility, verticalExaggeration]);
+
+  // 5B. Live Progressive Stress Failure Red Waves (turns failing pipes red wave-by-wave across Bhopal)
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumModRef.current;
+    if (!viewer || !Cesium || viewer.isDestroyed()) return;
+
+    const clearStressPrims = () => {
+      for (const p of stressWavePrimsRef.current) {
+        if (!viewer.isDestroyed()) viewer.scene.primitives.remove(p);
+      }
+      stressWavePrimsRef.current = [];
+    };
+
+    if (!stressRedMapActive || stressFailureWaves.length === 0 || stressSummary.activeWaveIndex <= 0) {
+      clearStressPrims();
+      stressWaveMetaRef.current = { exag: verticalExaggeration, maskKey: '', wavesRef: null };
+      return;
+    }
+
+    const maskKey = `${visibleUtilities.water}${visibleUtilities.sewage}${visibleUtilities.electricity}${visibleUtilities.gas}${visibleUtilities.telecom}`;
+    const prev = stressWaveMetaRef.current;
+    if (prev.exag !== verticalExaggeration || prev.maskKey !== maskKey || prev.wavesRef !== stressFailureWaves) {
+      clearStressPrims();
+      stressWaveMetaRef.current = { exag: verticalExaggeration, maskKey, wavesRef: stressFailureWaves };
+    }
+
+    const targetWaves = Math.min(stressSummary.activeWaveIndex, stressFailureWaves.length);
+    const waveColors = [
+      '#FF1E42', // Wave 1: Neon Crimson Critical First-to-Fail
+      '#FF2A3B', // Wave 2
+      '#FB3232', // Wave 3
+      '#F43F3F', // Wave 4
+      '#EF4444', // Wave 5
+      '#E53935', // Wave 6
+      '#DC2626', // Wave 7
+      '#D32F2F', // Wave 8
+      '#C62828', // Wave 9
+      '#B91C1C', // Wave 10
+      '#A61B1B', // Wave 11
+      '#991B1B', // Wave 12: Terminal 100% Citywide Failure
+    ];
+
+    for (let wIdx = stressWavePrimsRef.current.length; wIdx < targetWaves; wIdx++) {
+      const waveSegs = stressFailureWaves[wIdx];
+      const instances: CesiumType.GeometryInstance[] = [];
+      for (const seg of waveSegs) {
+        if (!visibleUtilities[seg.utility] || seg.pts3D.length < 6) continue;
+        const scaledPts: number[] = [];
+        for (let i = 0; i < seg.pts3D.length; i += 3) {
+          scaledPts.push(seg.pts3D[i], seg.pts3D[i + 1], seg.pts3D[i + 2] * verticalExaggeration);
+        }
+        instances.push(
+          new Cesium.GeometryInstance({
+            id: seg.id,
+            geometry: new Cesium.PolylineGeometry({
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights(scaledPts),
+              width: wIdx < 3 ? (seg.isTrunk ? 9.0 : 7.0) : seg.isTrunk ? 7.2 : 5.2,
+              arcType: Cesium.ArcType.NONE,
+              vertexFormat: Cesium.PolylineMaterialAppearance.VERTEX_FORMAT,
+            }),
+          })
+        );
+      }
+
+      if (instances.length === 0) {
+        const emptyPrim = new Cesium.Primitive({ geometryInstances: [], asynchronous: false, show: false });
+        viewer.scene.primitives.add(emptyPrim);
+        stressWavePrimsRef.current.push(emptyPrim);
+        continue;
+      }
+
+      const hex = waveColors[wIdx] || '#EF4444';
+      const isEarlyHotspot = wIdx < 3;
+      const wp = new Cesium.Primitive({
+        geometryInstances: instances,
+        appearance: new Cesium.PolylineMaterialAppearance({
+          translucent: true,
+          material: isEarlyHotspot
+            ? Cesium.Material.fromType('PolylineGlow', {
+                glowPower: 0.45,
+                taperPower: 1.0,
+                color: Cesium.Color.fromCssColorString(hex).withAlpha(0.98),
+              })
+            : Cesium.Material.fromType('Color', {
+                color: Cesium.Color.fromCssColorString(hex).withAlpha(0.92),
+              }),
+        }),
+        asynchronous: true,
+      });
+      viewer.scene.primitives.add(wp);
+      stressWavePrimsRef.current.push(wp);
+    }
+  }, [viewerReady, stressRedMapActive, stressFailureWaves, stressSummary.activeWaveIndex, visibleUtilities, verticalExaggeration]);
 
   // 6. Brighten on Hover & Selected Segment Highlight Overlay + Ghost Recorded Alignment
   useEffect(() => {
