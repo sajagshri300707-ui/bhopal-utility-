@@ -100,11 +100,11 @@ const SEED_COMPLAINTS: LodgedComplaint[] = [
   },
   {
     id: 'CMP-2026-0003',
-    segmentId: 'P-03',
-    streetName: 'Street A · Chainage 0+240',
-    wardNumber: 12,
-    officerName: getWardOfficer(12).name,
-    officerId: getWardOfficer(12).officerId,
+    segmentId: 'E-80799',
+    streetName: 'Ravindra Nath Tagore Marg · Ward 34',
+    wardNumber: 34,
+    officerName: getWardOfficer(34).name,
+    officerId: getWardOfficer(34).officerId,
     category: 'manual_report',
     title: 'CEA 11kV / Aerial Fiber Sag Violation (<1.20m Minimum)',
     description:

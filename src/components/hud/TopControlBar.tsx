@@ -85,19 +85,6 @@ export function TopControlBar() {
 
           <span className="hidden md:block h-4 w-px bg-white/[0.1] shrink-0" />
 
-          <nav className="hidden xl:flex items-center gap-0.5 bg-[#090709]/80 border border-white/[0.08] p-0.5 rounded-full shrink-0">
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-white/[0.09] text-[#F2C8CE] font-medium whitespace-nowrap">
-              Bhopal 3D
-            </span>
-            <a
-              href="/street-a"
-              className="px-2 py-0.5 rounded-full text-[10.5px] font-mono text-white/60 hover:text-white transition-colors whitespace-nowrap"
-              title="Open Street A 3D Corridor Twin"
-            >
-              Street A
-            </a>
-          </nav>
-
           {/* Ward Filter Dropdown */}
           <select
             aria-label="Filter by Bhopal Ward"

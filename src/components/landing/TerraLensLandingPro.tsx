@@ -24,11 +24,57 @@ import {
 import {
   INSPECTION_POINTS,
   UTILITY_CONFIG,
+  type InspectionPoint,
   type StreetUtilityType,
 } from '@/data/inspectionPoints';
 import { CorridorCutaway3D } from '@/components/streetA/CorridorCutaway3D';
 
-const HERO_FEATURED_IDS = ['P-01', 'P-02', 'P-03', 'P-07'] as const;
+const BHOPAL_PREVIEW_CORRIDORS: {
+  key: string;
+  shortLabel: string;
+  baseIdx: number;
+  wardLabel: string;
+  title: string;
+  code: string;
+  coords: string;
+}[] = [
+  {
+    key: 'hamidia',
+    shortLabel: 'Hamidia Rd',
+    baseIdx: 2,
+    wardLabel: 'Hamidia Rd · Ward 34',
+    title: 'Overhead 11kV / Fiber Clash & Gas Corridor',
+    code: 'W34-HAM',
+    coords: '23.2597° N, 77.4126° E',
+  },
+  {
+    key: 'mpnagar',
+    shortLabel: 'MP Nagar',
+    baseIdx: 6,
+    wardLabel: 'MP Nagar Zone II · Ward 45',
+    title: '5-Network Smart Arterial Boulevard',
+    code: 'W45-MPN',
+    coords: '23.2328° N, 77.4342° E',
+  },
+  {
+    key: 'arera',
+    shortLabel: 'Arera E-4',
+    baseIdx: 1,
+    wardLabel: 'Arera Colony E-4 · Ward 46',
+    title: 'Deep Interceptor Manhole & Lateral Drop',
+    code: 'W46-ARE',
+    coords: '23.2149° N, 77.4375° E',
+  },
+  {
+    key: 'kolar',
+    shortLabel: 'Kolar Rd',
+    baseIdx: 0,
+    wardLabel: 'Kolar Spine · Ward 82',
+    title: '300mm Potable Trunk & 11kV Feeder',
+    code: 'W82-KOL',
+    coords: '23.1892° N, 77.4191° E',
+  },
+];
 const UTILITIES_ORDER: StreetUtilityType[] = ['water', 'electric', 'data', 'gas', 'sewer'];
 
 const UTILITY_LAYERS = [
@@ -158,7 +204,7 @@ function BrandCompassEmblem({ className = 'w-7 h-7' }: { className?: string }) {
 export function TerraLensLandingPro() {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
-  const [selectedPointId, setSelectedPointId] = useState<string>('P-03');
+  const [selectedCorridorKey, setSelectedCorridorKey] = useState<string>('hamidia');
   const [visibleUtilities, setVisibleUtilities] = useState<Record<StreetUtilityType, boolean>>({
     water: true,
     electric: true,
@@ -168,9 +214,17 @@ export function TerraLensLandingPro() {
   });
   const [demoModalOpen, setDemoModalOpen] = useState(false);
 
-  const selectedPoint = useMemo(() => {
-    return INSPECTION_POINTS.find((p) => p.id === selectedPointId) || INSPECTION_POINTS[0];
-  }, [selectedPointId]);
+  const selectedPoint = useMemo<InspectionPoint>(() => {
+    const preset = BHOPAL_PREVIEW_CORRIDORS.find((c) => c.key === selectedCorridorKey) || BHOPAL_PREVIEW_CORRIDORS[0];
+    const base = INSPECTION_POINTS[preset.baseIdx] || INSPECTION_POINTS[0];
+    return {
+      ...base,
+      id: preset.code,
+      name: preset.title,
+      streetName: preset.wardLabel,
+      coordinates: preset.coords,
+    };
+  }, [selectedCorridorKey]);
 
   const violations = useMemo(() => {
     return selectedPoint.clearances.filter((c) => !c.passed);
@@ -528,21 +582,21 @@ export function TerraLensLandingPro() {
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-[#181216]">
                 <span className="font-mono text-[11px] text-[#E196A1] flex items-center gap-2">
                   <Box className="w-3.5 h-3.5" />
-                  <span>LIVE 3D CUTAWAY · {selectedPoint.id}</span>
+                  <span>BHOPAL 3D CUTAWAY · {selectedPoint.id}</span>
                 </span>
-                <div className="flex items-center gap-1.5">
-                  {HERO_FEATURED_IDS.map((pid) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {BHOPAL_PREVIEW_CORRIDORS.map((cor) => (
                     <button
-                      key={pid}
+                      key={cor.key}
                       type="button"
-                      onClick={() => setSelectedPointId(pid)}
-                      className={`px-2.5 py-1 rounded-full font-mono text-[10.5px] border transition-colors ${
-                        selectedPointId === pid
+                      onClick={() => setSelectedCorridorKey(cor.key)}
+                      className={`px-2.5 py-1 rounded-full font-mono text-[10px] border transition-colors ${
+                        selectedCorridorKey === cor.key
                           ? 'bg-[#E196A1] text-[#170C10] border-[#E196A1] font-semibold'
                           : 'border-white/15 text-white/65 hover:text-white'
                       }`}
                     >
-                      {pid}
+                      {cor.shortLabel}
                     </button>
                   ))}
                 </div>
@@ -557,7 +611,7 @@ export function TerraLensLandingPro() {
                 />
                 <div className="pointer-events-none absolute top-3 left-3 rounded-lg bg-[#0B090B]/85 border border-white/12 px-3 py-1.5 backdrop-blur-md">
                   <div className="font-mono text-[10px] text-[#E196A1]">
-                    {selectedPoint.id} · CH {selectedPoint.chainage}
+                    {selectedPoint.streetName}
                   </div>
                   <div className="text-[12.5px] font-medium text-white">{selectedPoint.name}</div>
                 </div>
@@ -596,8 +650,8 @@ export function TerraLensLandingPro() {
                     );
                   })}
                 </div>
-                <a href="/street-a" className="text-[11px] font-mono text-[#E196A1] hover:underline flex items-center gap-1">
-                  <span>Open Street A Inspector</span>
+                <a href="/bhopal" className="text-[11px] font-mono text-[#E196A1] hover:underline flex items-center gap-1">
+                  <span>Open Bhopal 3D X-Ray</span>
                   <ArrowRight className="w-3 h-3" />
                 </a>
               </div>
@@ -701,20 +755,20 @@ export function TerraLensLandingPro() {
           </a>
 
           <a
-            href="/street-a"
+            href="/bhopal"
             className="group rounded-2xl border border-white/12 bg-gradient-to-br from-[#191317] to-[#110D10] p-7 hover:border-[#E196A1]/60 transition-all"
           >
             <div className="flex items-center justify-between mb-3">
               <span className="font-mono text-[10.5px] px-3 py-1 rounded-full bg-white/10 text-white/85 border border-white/15">
-                Three.js Corridor Twin · P-01 to P-09
+                3D Cutaways · Sensory Suite · Officer Sign-Off
               </span>
               <ArrowRight className="w-4 h-4 text-[#E196A1] group-hover:translate-x-1 transition-transform" />
             </div>
-            <h3 className="text-2xl font-semibold text-white mb-2">Street A Cross-Section Inspector</h3>
+            <h3 className="text-2xl font-semibold text-white mb-2">Per-Segment Engineering &amp; Governance</h3>
             <p className="text-[14px] text-white/65 leading-relaxed mb-4">
-              Interactive wireframe road slab featuring overhead 11kV &amp; fiber poles, concrete manholes, buried utilities, soil strata, and exportable PDF clearance audits.
+              Click any segment in Bhopal to open its bespoke X-Ray 3D cross-section with sub-pipes, multi-modal GPR &amp; acoustic sensors, patchwork repair risk forecasts, live pipeline editing, and Ward Officer signed crew dispatches.
             </p>
-            <div className="font-mono text-[11.5px] text-[#E196A1]">Launch /street-a →</div>
+            <div className="font-mono text-[11.5px] text-[#E196A1]">Inspect Corridors in /bhopal →</div>
           </a>
         </div>
       </section>
@@ -764,10 +818,7 @@ export function TerraLensLandingPro() {
           <div>TERRALENS · TEAM COREFOUR · MAKING INVISIBLE INFRASTRUCTURE VISIBLE</div>
           <div className="flex items-center gap-5">
             <a href="/bhopal" className="text-[#E196A1] hover:underline">
-              Bhopal Twin
-            </a>
-            <a href="/street-a" className="text-[#E196A1] hover:underline">
-              Street A 3D
+              Bhopal 86-Ward Twin
             </a>
             <a href="#" className="hover:text-white">
               Top ↑
@@ -811,29 +862,30 @@ export function TerraLensLandingPro() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-white/10 bg-[#141013]">
-              <div className="flex items-center gap-1.5">
-                {HERO_FEATURED_IDS.map((pid) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {BHOPAL_PREVIEW_CORRIDORS.map((cor) => (
                   <button
-                    key={pid}
+                    key={cor.key}
                     type="button"
-                    onClick={() => setSelectedPointId(pid)}
+                    onClick={() => setSelectedCorridorKey(cor.key)}
                     className={`px-2.5 py-1 rounded-full font-mono text-[11px] border ${
-                      selectedPointId === pid
+                      selectedCorridorKey === cor.key
                         ? 'bg-[#E196A1] text-[#170C10] border-[#E196A1] font-semibold'
                         : 'border-white/15 text-white/70 hover:text-white'
                     }`}
                   >
-                    {pid}
+                    {cor.shortLabel}
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-3">
-                <a
-                  href="/street-a"
+                <button
+                  type="button"
+                  onClick={() => setDemoModalOpen(false)}
                   className="px-4 py-1.5 rounded-full border border-white/20 text-[12px] text-white hover:border-[#E196A1]"
                 >
-                  Open Street A Twin
-                </a>
+                  Close Preview
+                </button>
                 <a
                   href="/bhopal"
                   className="px-4 py-1.5 rounded-full bg-gradient-to-b from-[#ECC0C7] to-[#CE7A87] text-[#170C10] text-[12px] font-semibold"
