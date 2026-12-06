@@ -8,6 +8,10 @@ import {
 import { StreetAScene3D } from '@/components/streetA/StreetAScene3D';
 import { StreetAHudPanels } from '@/components/streetA/StreetAHudPanels';
 import { CrossSectionModal } from '@/components/streetA/CrossSectionModal';
+import { DispatchCrewModal } from '@/components/hud/DispatchCrewModal';
+import { ComplaintsRegisterModal } from '@/components/hud/ComplaintsRegisterModal';
+import { PipelineMapUpdateModal } from '@/components/hud/PipelineMapUpdateModal';
+import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 export default function UndergroundStreetAPage() {
   const [visibleUtilities, setVisibleUtilities] = useState<Record<StreetUtilityType, boolean>>({
@@ -20,10 +24,31 @@ export default function UndergroundStreetAPage() {
   const [showRoadSlab, setShowRoadSlab] = useState(true);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
 
+  const mapOverridesById = useGroundTruthStore((s) => s.mapOverridesById);
+
   const selectedPoint = useMemo(() => {
     if (!selectedPointId) return null;
-    return INSPECTION_POINTS.find((p) => p.id === selectedPointId) || null;
-  }, [selectedPointId]);
+    const base = INSPECTION_POINTS.find((p) => p.id === selectedPointId);
+    if (!base) return null;
+    const patch = mapOverridesById[base.id];
+    if (!patch) return base;
+    return {
+      ...base,
+      streetName: patch.streetName ?? base.streetName,
+      summaryDepthM: patch.meanDepthM ?? base.summaryDepthM,
+      pipes: base.pipes.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              depthM: patch.meanDepthM ?? p.depthM,
+              diameterMm: patch.diameterMm ?? p.diameterMm,
+              material: (patch.material as typeof p.material) ?? p.material,
+              status: patch.isAbandoned ? ('abandoned' as const) : ('active' as const),
+            }
+          : p
+      ),
+    };
+  }, [selectedPointId, mapOverridesById]);
 
   const handleToggleUtility = useCallback((u: StreetUtilityType) => {
     setVisibleUtilities((prev) => ({ ...prev, [u]: !prev[u] }));
@@ -96,6 +121,10 @@ export default function UndergroundStreetAPage() {
         onPrev={handlePrevPoint}
         onNext={handleNextPoint}
       />
+
+      <DispatchCrewModal />
+      <ComplaintsRegisterModal />
+      <PipelineMapUpdateModal />
     </main>
   );
 }

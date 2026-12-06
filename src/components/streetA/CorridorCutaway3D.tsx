@@ -10,10 +10,12 @@ import {
   type StreetUtilityType,
 } from '@/data/inspectionPoints';
 import { buildCorridorSensorSuite } from '@/lib/engines/sensorTelemetry';
+import { evaluatePointFaultHistory, type FaultRepairEvent } from '@/lib/engines/faultHistory';
 
 interface CorridorCutaway3DProps {
   point: InspectionPoint;
   visibleUtilities: Record<StreetUtilityType, boolean>;
+  faultEvents?: FaultRepairEvent[];
   autoRotate?: boolean;
   hideHint?: boolean;
   compact?: boolean;
@@ -158,6 +160,7 @@ function buildAlignedPipeCurve(
 export function CorridorCutaway3D({
   point,
   visibleUtilities,
+  faultEvents,
   autoRotate = false,
   hideHint = false,
   compact = false,
@@ -182,6 +185,10 @@ export function CorridorCutaway3D({
   });
 
   const sensorSuite = useMemo(() => buildCorridorSensorSuite(point), [point]);
+  const resolvedFaults = useMemo(
+    () => faultEvents ?? evaluatePointFaultHistory(point).events,
+    [faultEvents, point]
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -853,7 +860,7 @@ export function CorridorCutaway3D({
         }
       }
 
-      // Subtle Instrument Pod for Sensor View (only visible when Sensors button toggled ON)
+        // Subtle Instrument Pod for Sensor View (only visible when Sensors button toggled ON)
       const nodePt = curve.getPoint(0.32);
       const pod = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.14, 0.09, 0.14)),
@@ -861,6 +868,30 @@ export function CorridorCutaway3D({
       );
       pod.position.set(nodePt.x, nodePt.y + radius + 0.07, nodePt.z);
       sensorGroup.add(pod);
+
+      // Physical Historical Repair Sleeves / Patchwork Clamps on the primary conduit
+      if (pipe.id === point.id || (pipe.utility === point.primaryUtility && point.pipes[0]?.id === pipe.id)) {
+        for (const ev of resolvedFaults) {
+          const tRatio = Math.max(0.15, Math.min(0.85, ev.stationRatio));
+          const evPt = curve.getPoint(tRatio);
+          const evTan = curve.getTangent(tRatio);
+          const isPatch = ev.repairQuality === 'patchwork';
+          const collarMat = trackMat(
+            new THREE.MeshStandardMaterial({
+              color: isPatch ? '#F59E0B' : '#10B981',
+              metalness: 0.65,
+              roughness: 0.35,
+            })
+          );
+          const sleeve = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(radius * 1.24, radius * 1.24, isPatch ? 0.32 : 0.65, 18)),
+            collarMat
+          );
+          sleeve.position.copy(evPt);
+          sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), evTan.clone().normalize());
+          scene.add(sleeve);
+        }
+      }
     }
 
     // Piezometer Borehole Standpipe (toggled via Sensors button)
@@ -947,7 +978,7 @@ export function CorridorCutaway3D({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [point, visibleUtilities]);
+  }, [point, visibleUtilities, resolvedFaults]);
 
   useEffect(() => {
     if (gprGroupRef.current) gprGroupRef.current.visible = showGpr;

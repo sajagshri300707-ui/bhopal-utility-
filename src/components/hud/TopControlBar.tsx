@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Activity, RotateCcw, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Activity, ClipboardList, MapPin, RotateCcw, Search } from 'lucide-react';
 import { UTILITY_BY_ID } from '@/lib/constants/colors';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
@@ -25,11 +25,26 @@ export function TopControlBar() {
     truthView,
     selectedWardFilter,
     loadingStatus,
+    lodgedComplaints,
+    selectedSegmentId,
+    segmentsById,
+    hydrateOpsState,
     setTruthView,
     setSelectedWardFilter,
     selectSegment,
     triggerCameraReset,
+    setComplaintsModalOpen,
+    openMapUpdateModal,
   } = useGroundTruthStore();
+
+  useEffect(() => {
+    hydrateOpsState();
+  }, [hydrateOpsState]);
+
+  const activeComplaintCount = useMemo(
+    () => lodgedComplaints.filter((c) => c.status !== 'RESOLVED').length,
+    [lodgedComplaints]
+  );
 
   const [query, setQuery] = useState('');
   const [openSearch, setOpenSearch] = useState(false);
@@ -192,6 +207,47 @@ export function TopControlBar() {
               {loadingStatus}
             </div>
           )}
+
+          {/* Active Lodged Complaints Console Button */}
+          <button
+            type="button"
+            onClick={() => setComplaintsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 bg-rose-950/50 border border-rose-400/45 hover:border-rose-300 rounded-full px-3 py-1 text-[11px] font-mono text-rose-100 transition-colors"
+            title="View all active lodged complaints & Ward Officer escalation logs"
+          >
+            <ClipboardList className="w-3.5 h-3.5 text-rose-300" />
+            <span>Complaints</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-rose-500/30 text-rose-100 font-bold">
+              {activeComplaintCount}
+            </span>
+          </button>
+
+          {/* Quick Update Pipeline Map Button (active segment or quick picker) */}
+          <button
+            type="button"
+            onClick={() => {
+              const targetSeg =
+                (selectedSegmentId ? segmentsById.get(selectedSegmentId) : null) ||
+                segmentsByUtility.water[0];
+              if (targetSeg) {
+                openMapUpdateModal({
+                  segmentId: targetSeg.id,
+                  streetName: targetSeg.streetName,
+                  wardNumber: targetSeg.wardNumber,
+                  meanDepthM: targetSeg.meanDepthM,
+                  diameterMm: targetSeg.diameterMm,
+                  material: targetSeg.material,
+                  isAbandoned: targetSeg.isAbandoned,
+                  hasRecordedDrift: targetSeg.hasRecordedDrift,
+                });
+              }
+            }}
+            className="hidden xl:inline-flex items-center gap-1.5 bg-[#090709]/85 border border-white/[0.1] hover:border-[#E196A1]/50 rounded-full px-3 py-1 text-[11px] font-mono text-[#F2C8CE] transition-colors"
+            title="Edit & update live pipeline map attributes"
+          >
+            <MapPin className="w-3 h-3 text-[#E196A1]" />
+            <span>Update Map</span>
+          </button>
         </div>
 
         {/* Right: Pill Segment ID / Street Search */}

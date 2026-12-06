@@ -6,6 +6,9 @@ import { TopControlBar } from '@/components/hud/TopControlBar';
 import { LeftLayerRail } from '@/components/hud/LeftLayerRail';
 import { RightSegmentPanel } from '@/components/hud/RightSegmentPanel';
 import { DepthAndExagControls } from '@/components/hud/DepthAndExagControls';
+import { DispatchCrewModal } from '@/components/hud/DispatchCrewModal';
+import { ComplaintsRegisterModal } from '@/components/hud/ComplaintsRegisterModal';
+import { PipelineMapUpdateModal } from '@/components/hud/PipelineMapUpdateModal';
 import { CrossSectionModal } from '@/components/streetA/CrossSectionModal';
 import { buildBhopalLocationCrossSection } from '@/lib/engines/buildLocationCrossSection';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
@@ -39,11 +42,13 @@ export default function BhopalXRayTwinPage() {
     return segmentsById.get(selectedSegmentId) || null;
   }, [segmentsById, selectedSegmentId]);
 
+  const mapRevision = useGroundTruthStore((s) => s.mapRevision);
+
   // Dynamically generate a bespoke 3D & 2D Cross-Section Point for the exact clicked Bhopal segment
   const locationCrossSection = useMemo(() => {
     if (!selectedSegment || !crossSectionModalOpen) return null;
     return buildBhopalLocationCrossSection(selectedSegment, segmentsByUtility, risers);
-  }, [selectedSegment, crossSectionModalOpen, segmentsByUtility, risers]);
+  }, [selectedSegment, crossSectionModalOpen, segmentsByUtility, risers, mapRevision]);
 
   // Peer segments in the same ward for ArrowLeft / ArrowRight & Previous / Next jumping
   const wardNeighborIds = useMemo(() => {
@@ -137,6 +142,10 @@ export default function BhopalXRayTwinPage() {
         onPrev={handlePrevSegment}
         onNext={handleNextSegment}
       />
+
+      <DispatchCrewModal />
+      <ComplaintsRegisterModal />
+      <PipelineMapUpdateModal />
 
       {loadError && (
         <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 cad-panel px-4 py-2 text-[12px] font-mono text-[#FCA5A5] border-[#DC2626]">

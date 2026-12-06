@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { ClipboardList } from 'lucide-react';
 import {
   INSPECTION_POINTS,
   UTILITY_CONFIG,
   type InspectionPoint,
   type StreetUtilityType,
 } from '@/data/inspectionPoints';
+import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 interface StreetAHudPanelsProps {
   visibleUtilities: Record<StreetUtilityType, boolean>;
@@ -39,6 +41,15 @@ export function StreetAHudPanels({
   selectedPoint,
   onSelectPoint,
 }: StreetAHudPanelsProps) {
+  const { lodgedComplaints, hydrateOpsState, setComplaintsModalOpen } = useGroundTruthStore();
+  useEffect(() => {
+    hydrateOpsState();
+  }, [hydrateOpsState]);
+  const activeComplaints = useMemo(
+    () => lodgedComplaints.filter((c) => c.status !== 'RESOLVED').length,
+    [lodgedComplaints]
+  );
+
   const depthMetrics = useMemo(() => {
     return UTILITIES_ORDER.map((u) => {
       const cfg = UTILITY_CONFIG[u];
@@ -101,8 +112,16 @@ export function StreetAHudPanels({
             </span>
           </div>
 
-          {/* Node Quick-Jump Badges */}
+          {/* Node Quick-Jump Badges & Active Complaints Console */}
           <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setComplaintsModalOpen(true)}
+              className="mr-1.5 px-2.5 py-0.5 text-[10.5px] font-mono rounded-full border border-rose-400/50 bg-rose-950/45 text-rose-100 hover:border-rose-300 inline-flex items-center gap-1"
+            >
+              <ClipboardList className="w-3 h-3 text-rose-300" />
+              <span>Complaints ({activeComplaints})</span>
+            </button>
             {INSPECTION_POINTS.map((pt) => {
               const active = selectedPoint?.id === pt.id;
               const hasViolation = pt.clearances.some((c) => !c.passed);

@@ -6,7 +6,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
+  ClipboardList,
   Compass,
   Droplets,
   FileDown,
@@ -14,11 +16,15 @@ import {
   Gauge,
   Image as ImageIcon,
   Layers,
+  MapPin,
   Radar,
   Radio,
+  Send,
   ShieldCheck,
   Thermometer,
+  UserCheck,
   Waves,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +35,9 @@ import {
 } from '@/data/inspectionPoints';
 import { CorridorCutaway3D } from '@/components/streetA/CorridorCutaway3D';
 import { buildCorridorSensorSuite } from '@/lib/engines/sensorTelemetry';
+import { getWardOfficer } from '@/lib/constants/wardOfficers';
+import { evaluatePointFaultHistory } from '@/lib/engines/faultHistory';
+import { APP_REFERENCE_DATE, useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 interface CrossSectionModalProps {
   point: InspectionPoint | null;
@@ -51,9 +60,38 @@ export function CrossSectionModal({
   const [viewMode, setViewMode] = useState<'split' | '3d' | '2d'>('split');
   const [activeTab, setActiveTab] = useState<InspectorTab>('overview');
 
+  const {
+    customRepairsById,
+    lodgedComplaints,
+    openDispatchModal,
+    openMapUpdateModal,
+    setComplaintsModalOpen,
+    ensureMissedInspectionComplaint,
+  } = useGroundTruthStore();
+
   useEffect(() => {
     setPreviewDoc(null);
   }, [point?.id]);
+
+  const wardNum = useMemo(() => {
+    if (!point) return 12;
+    const m = point.streetName.match(/Ward\s+(\d+)/i);
+    return m ? parseInt(m[1], 10) : 12;
+  }, [point]);
+
+  const officer = useMemo(() => getWardOfficer(wardNum), [wardNum]);
+
+  useEffect(() => {
+    if (!point) return;
+    if (point.nextInspectionDue < APP_REFERENCE_DATE) {
+      ensureMissedInspectionComplaint({
+        segmentId: point.id,
+        streetName: point.streetName,
+        wardNumber: wardNum,
+        dueDate: point.nextInspectionDue,
+      });
+    }
+  }, [point, wardNum, ensureMissedInspectionComplaint]);
 
   const visiblePipes = useMemo(() => {
     if (!point) return [];
@@ -65,7 +103,15 @@ export function CrossSectionModal({
     return buildCorridorSensorSuite(point);
   }, [point]);
 
-  if (!point || !sensorSuite) return null;
+  const faultSummary = useMemo(() => {
+    if (!point) return null;
+    return evaluatePointFaultHistory(point, customRepairsById[point.id] || []);
+  }, [point, customRepairsById]);
+
+  if (!point || !sensorSuite || !faultSummary) return null;
+  const activeComplaintsCount = lodgedComplaints.filter((c) => c.status !== 'RESOLVED').length;
+  const isOverdue = point.nextInspectionDue < APP_REFERENCE_DATE;
+  const primaryPipe = point.pipes[0];
 
   // Compute SVG CAD coordinate mapping (world metres -> SVG viewport)
   const svgW = 680;
@@ -146,13 +192,57 @@ export function CrossSectionModal({
                 )}
               </div>
               <div className="text-[11px] font-mono text-white/55 truncate mt-0.5">
-                {point.streetName} · CH {point.chainage} · {point.coordinates} ·{' '}
-                <span className="text-[#E196A1] uppercase">{point.kind}</span>
+                {point.streetName} · CH {point.chainage} · Officer:{' '}
+                <span className="text-[#F2C8CE]">{officer.name} ({officer.officerId})</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                openDispatchModal({
+                  segmentId: point.id,
+                  streetName: point.streetName,
+                  wardNumber: wardNum,
+                  material: primaryPipe?.material || 'Standard',
+                  riskScore: failedCount > 0 ? 88 : 54,
+                })
+              }
+              className="px-3 py-1.5 text-[11px] font-mono rounded-full bg-gradient-to-b from-[#ECC0C7] to-[#CE7A87] text-[#170C10] font-semibold flex items-center gap-1.5 no-print"
+              title="Attach complaint file, message & Ward Officer signature"
+            >
+              <Send className="w-3 h-3" />
+              <span>Send Crew</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openMapUpdateModal({
+                  segmentId: point.id,
+                  streetName: point.streetName,
+                  wardNumber: wardNum,
+                  meanDepthM: primaryPipe?.depthM ?? point.summaryDepthM,
+                  diameterMm: primaryPipe?.diameterMm ?? 200,
+                  material: primaryPipe?.material ?? 'Ductile Iron',
+                  isAbandoned: primaryPipe?.status === 'abandoned',
+                  hasRecordedDrift: false,
+                })
+              }
+              className="px-3 py-1.5 text-[11px] font-mono rounded-full border border-white/[0.12] bg-white/[0.04] hover:border-[#E196A1]/50 text-[#F2C8CE] flex items-center gap-1.5 no-print"
+            >
+              <MapPin className="w-3 h-3" />
+              <span className="hidden xl:inline">Update Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setComplaintsModalOpen(true)}
+              className="px-3 py-1.5 text-[11px] font-mono rounded-full border border-rose-400/40 bg-rose-950/40 text-rose-200 hover:border-rose-300 flex items-center gap-1 no-print"
+            >
+              <ClipboardList className="w-3 h-3" />
+              <span>{activeComplaintsCount}</span>
+            </button>
             {onPrev && (
               <button
                 onClick={onPrev}
@@ -236,7 +326,11 @@ export function CrossSectionModal({
             <div className={`flex-1 min-h-[320px] grid gap-2.5 ${viewMode === 'split' ? 'grid-rows-2' : 'grid-rows-1'}`}>
               {viewMode !== '2d' && (
                 <div className="min-h-[200px] h-full">
-                  <CorridorCutaway3D point={point} visibleUtilities={visibleUtilities} />
+                  <CorridorCutaway3D
+                    point={point}
+                    visibleUtilities={visibleUtilities}
+                    faultEvents={faultSummary.events}
+                  />
                 </div>
               )}
 
@@ -656,16 +750,21 @@ export function CrossSectionModal({
                     </div>
                     <div className="grid grid-cols-2 gap-2.5 text-[11px] font-mono">
                       <div className="rounded-xl bg-[#0B090B]/80 border border-white/[0.07] p-2">
+                        <span className="text-white/45 text-[9.5px] uppercase block">Assigned Ward Officer</span>
+                        <span className="mt-0.5 inline-flex items-center gap-1.5 text-white font-semibold">
+                          <UserCheck className="w-3.5 h-3.5 text-[#E196A1]" />
+                          {officer.name}
+                        </span>
+                        <span className="block text-[9px] text-white/45">{officer.officerId} · {officer.zone}</span>
+                      </div>
+                      <div className="rounded-xl bg-[#0B090B]/80 border border-white/[0.07] p-2">
                         <span className="text-white/45 text-[9.5px] uppercase block">Primary Network</span>
                         <span className="mt-0.5 inline-flex items-center gap-1.5 text-white font-semibold">
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: UTILITY_CONFIG[point.primaryUtility].hex }} />
-                          {UTILITY_CONFIG[point.primaryUtility].label}
+                          {UTILITY_CONFIG[point.primaryUtility].label} ({point.utilitiesPresent.length} Nets)
                         </span>
-                      </div>
-                      <div className="rounded-xl bg-[#0B090B]/80 border border-white/[0.07] p-2">
-                        <span className="text-white/45 text-[9.5px] uppercase block">Corridor Topology</span>
-                        <span className="text-[#F2C8CE] font-semibold mt-0.5 block">
-                          {point.utilitiesPresent.length} Active Networks
+                        <span className="block text-[9px] text-[#F2C8CE]">
+                          Forecast: {faultSummary.predictedNextFaultWindow}
                         </span>
                       </div>
                       {point.corridor && (
@@ -1132,11 +1231,68 @@ export function CrossSectionModal({
                     )}
                   </div>
 
-                  {/* Field Notes */}
-                  <div className="space-y-1.5">
-                    <div className="text-[10.5px] font-mono uppercase tracking-wider text-[#E196A1] flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5" />
-                      Field Observations &amp; Schedule ({point.lastInspection} → {point.nextInspectionDue})
+                  {/* Past Faults, Repair Method (Genuine vs Patchwork) & Predictive Risk */}
+                  <div className="p-3.5 rounded-2xl border border-white/[0.09] bg-[#141013]/88 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#E196A1] flex items-center gap-1.5">
+                        <Wrench className="w-3.5 h-3.5" />
+                        Past Faults, Repair Quality &amp; Risk Predictor
+                      </span>
+                      <span className={`font-mono text-[10.5px] font-bold ${faultSummary.patchworkCount > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>
+                        {faultSummary.recurrenceProbabilityPct}% Recurrence Risk
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-white/70 leading-snug">{faultSummary.predictionHeadline}</p>
+                    <div className="space-y-1.5">
+                      {faultSummary.events.length === 0 ? (
+                        <div className="text-[10.5px] text-white/55 font-mono">No historical faults recorded for this corridor.</div>
+                      ) : (
+                        faultSummary.events.map((ev) => (
+                          <div
+                            key={ev.id}
+                            className={`p-2.5 rounded-xl border text-[10.5px] space-y-1 ${
+                              ev.repairQuality === 'patchwork'
+                                ? 'border-amber-500/45 bg-amber-950/20'
+                                : 'border-emerald-400/35 bg-emerald-950/15'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white">{ev.faultType}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-mono text-[8.5px] font-bold uppercase ${
+                                  ev.repairQuality === 'patchwork'
+                                    ? 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
+                                    : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                                }`}
+                              >
+                                {ev.repairQuality === 'patchwork' ? 'PATCHWORK' : 'GENUINE REPAIR'}
+                              </span>
+                            </div>
+                            <div className="text-white/75">Fix Method: {ev.fixMethod}</div>
+                            <div className="text-[9.5px] font-mono text-white/45">
+                              {ev.date} · {ev.contractor} · Verified by {ev.verifiedBy}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Field Notes & Inspection Compliance Rule */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[10.5px] font-mono uppercase tracking-wider text-[#E196A1]">
+                      <span className="flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        Inspection Accountability ({point.lastInspection} → {point.nextInspectionDue})
+                      </span>
+                      {isOverdue && (
+                        <span className="px-2 py-0.5 rounded-full text-[8.5px] bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold">
+                          OVERDUE · LOGGED
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5 rounded-xl border border-rose-500/35 bg-rose-950/25 text-[10.5px] text-rose-200 leading-snug">
+                      Missing the next inspection date ({point.nextInspectionDue}) automatically registers an accountability complaint against Ward Officer <strong className="text-white">{officer.name}</strong> ({officer.officerId}).
                     </div>
                     {point.riskNotes.map((note, idx) => {
                       const isCrit = /violation|below|critical|failed/i.test(note);

@@ -1,4 +1,5 @@
 import type { UndergroundSegment } from '@/types/groundtruth';
+import { evaluateSegmentFaultHistory, type FaultPredictionSummary, type FaultRepairEvent } from '@/lib/engines/faultHistory';
 
 export interface RiskFactorBar {
   label: string;
@@ -11,9 +12,13 @@ export interface SegmentRiskAssessment {
   riskTier: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW';
   topFactors: RiskFactorBar[];
   recommendedAction: string;
+  faultSummary: FaultPredictionSummary;
 }
 
-export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessment {
+export function computeSegmentRisk(
+  seg: UndergroundSegment,
+  customRepairs: FaultRepairEvent[] = []
+): SegmentRiskAssessment {
   const age = Math.max(1, 2026 - seg.installYear);
   const agePts = Math.min(30, Math.round(age * 0.6));
 
@@ -28,7 +33,9 @@ export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessme
   const eraPts = seg.eraIndex === 0 ? 22 : seg.eraIndex === 1 ? 12 : 4;
   const isOverhead = seg.meanDepthM > 0;
   const depthCoverPts = isOverhead
-    ? (seg.meanDepthM < 4.3 ? 15 : 8)
+    ? seg.meanDepthM < 4.3
+      ? 15
+      : 8
     : Math.abs(seg.meanDepthM) < 1.1
     ? 16
     : seg.isTrunk
@@ -37,26 +44,50 @@ export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessme
   const uncertaintyPts = seg.hasRecordedDrift ? 18 : 5;
   const abandonedPts = seg.isAbandoned ? 20 : 0;
 
+  const faultSummary = evaluateSegmentFaultHistory(seg, customRepairs);
+  const faultFactorPts = Math.max(0, faultSummary.patchworkRiskPenalty);
+
   const candidates: RiskFactorBar[] = [
     { label: `Asset Age (${age} yr)`, points: agePts, maxPoints: 30 },
     { label: `Material (${seg.material.split(' ')[0]})`, points: matPts, maxPoints: 25 },
+    {
+      label:
+        faultSummary.patchworkCount > 0
+          ? `Patchwork Fixes (${faultSummary.patchworkCount})`
+          : faultSummary.genuineCount > 0
+          ? 'Verified Genuine Repairs'
+          : 'No Historical Faults',
+      points: faultFactorPts,
+      maxPoints: 28,
+    },
     { label: seg.eraIndex === 0 ? 'Pre-1975 Corridor Stress' : 'Soil / Corridor Load', points: eraPts, maxPoints: 24 },
     { label: 'Recorded vs Built Drift', points: uncertaintyPts, maxPoints: 20 },
-    { label: seg.isAbandoned ? 'Abandoned Dead-End Stub' : isOverhead ? 'Overhead Sag / Pole Clearance' : 'Cover / Surge Pressure', points: Math.max(depthCoverPts, abandonedPts), maxPoints: 22 },
+    {
+      label: seg.isAbandoned
+        ? 'Abandoned Dead-End Stub'
+        : isOverhead
+        ? 'Overhead Sag / Pole Clearance'
+        : 'Cover / Surge Pressure',
+      points: Math.max(depthCoverPts, abandonedPts),
+      maxPoints: 22,
+    },
   ];
 
-  const topFactors = [...candidates].sort((a, b) => b.points - a.points).slice(0, 3);
-  const riskScore = Math.max(8, Math.min(97, seg.riskScore));
+  const topFactors = [...candidates].sort((a, b) => b.points - a.points).slice(0, 4);
+  const adjustedScore = seg.riskScore + Math.round(faultSummary.patchworkRiskPenalty * 0.55);
+  const riskScore = Math.max(8, Math.min(99, adjustedScore));
   const riskTier: SegmentRiskAssessment['riskTier'] =
     riskScore >= 75 ? 'CRITICAL' : riskScore >= 55 ? 'HIGH' : riskScore >= 35 ? 'MODERATE' : 'LOW';
 
   const recommendedAction = seg.isAbandoned
     ? 'Isolate dead-end stub at trunk tee & cap'
+    : faultSummary.patchworkCount >= 2
+    ? 'Replace temporary patchwork clamps with full permanent pipe spool immediately'
     : riskTier === 'CRITICAL'
-    ? 'Dispatch crew: acoustic check + trial pit inspection'
+    ? 'Dispatch crew with Ward Officer sign-off: acoustic sweep + trial pit inspection'
     : riskTier === 'HIGH'
-    ? 'Schedule valve/chamber survey within 14 days'
+    ? 'Schedule permanent chamber/joint inspection within 14 days'
     : 'Routine corridor monitoring';
 
-  return { riskScore, riskTier, topFactors, recommendedAction };
+  return { riskScore, riskTier, topFactors, recommendedAction, faultSummary };
 }
