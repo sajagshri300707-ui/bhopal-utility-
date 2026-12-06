@@ -11,24 +11,11 @@ export interface UtilitySpec {
   svgDash: string;
   strokeWidthPx: number;
   depthM: number;
-  depthBand: [number, number]; // [shallowest (closer to 0), deepest] in negative metres
+  depthBand: [number, number]; // +ve metres for overhead poles, -ve metres for buried conduits
 }
 
-// Strict engineering palette: Water blue, Sewer brown-olive, Power amber, Gas red-orange, Telecom teal
+// Ordered top -> bottom in vertical Z: Power (+Z), Telecom (+Z), Gas (-Z), Water (-Z), Sewer (-Z)
 export const CORE_UTILITIES: UtilitySpec[] = [
-  {
-    id: 'telecom',
-    keyHint: '5',
-    label: 'Telecom',
-    hex: '#14B8A6',
-    hoverHex: '#5EEAD4',
-    rgb: [20, 184, 166],
-    dashArray: [2, 4],
-    svgDash: '2,3',
-    strokeWidthPx: 4.5,
-    depthM: -0.8,
-    depthBand: [-0.6, -1.0],
-  },
   {
     id: 'electricity',
     keyHint: '3',
@@ -39,8 +26,21 @@ export const CORE_UTILITIES: UtilitySpec[] = [
     dashArray: [14, 3],
     svgDash: '10,2',
     strokeWidthPx: 5.5,
-    depthM: -1.1,
-    depthBand: [-0.8, -1.4],
+    depthM: 5.9,
+    depthBand: [4.6, 7.2],
+  },
+  {
+    id: 'telecom',
+    keyHint: '5',
+    label: 'Telecom',
+    hex: '#14B8A6',
+    hoverHex: '#5EEAD4',
+    rgb: [20, 184, 166],
+    dashArray: [2, 4],
+    svgDash: '2,3',
+    strokeWidthPx: 4.5,
+    depthM: 4.0,
+    depthBand: [3.2, 4.8],
   },
   {
     id: 'gas',
@@ -66,7 +66,7 @@ export const CORE_UTILITIES: UtilitySpec[] = [
     svgDash: '',
     strokeWidthPx: 6.5,
     depthM: -2.0,
-    depthBand: [-1.5, -4.0],
+    depthBand: [-1.2, -4.0],
   },
   {
     id: 'sewage',

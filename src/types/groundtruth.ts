@@ -37,6 +37,14 @@ export interface VerticalRiser {
   kind: 'manhole' | 'valve' | 'junction';
 }
 
+export interface FacilityHub {
+  id: string;
+  name: string;
+  kind: 'water_tower' | 'stp' | 'substation' | 'civic';
+  lon: number;
+  lat: number;
+}
+
 export interface WardSummary {
   wardNumber: number;
   name: string;

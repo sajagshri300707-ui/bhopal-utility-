@@ -57,68 +57,116 @@ interface DepthBin {
 
 const DEPTH_BINS: DepthBin[] = [
   {
-    label: 'telecom_all',
-    utility: 'telecom',
-    binMeanDepthM: -0.8,
-    widthPx: 3.2,
-    isTrunk: false,
-    match: () => true,
-  },
-  {
-    label: 'electricity_all',
+    label: 'electricity_low',
     utility: 'electricity',
-    binMeanDepthM: -1.1,
-    widthPx: 3.8,
+    binMeanDepthM: 5.05,
+    widthPx: 3.0,
     isTrunk: false,
-    match: () => true,
+    match: (s) => s.meanDepthM <= 5.5,
   },
   {
-    label: 'gas_all',
+    label: 'electricity_mid',
+    utility: 'electricity',
+    binMeanDepthM: 5.9,
+    widthPx: 3.4,
+    isTrunk: false,
+    match: (s) => s.meanDepthM > 5.5 && s.meanDepthM <= 6.35,
+  },
+  {
+    label: 'electricity_high',
+    utility: 'electricity',
+    binMeanDepthM: 6.75,
+    widthPx: 4.0,
+    isTrunk: true,
+    match: (s) => s.meanDepthM > 6.35,
+  },
+  {
+    label: 'telecom_low',
+    utility: 'telecom',
+    binMeanDepthM: 3.55,
+    widthPx: 2.6,
+    isTrunk: false,
+    match: (s) => s.meanDepthM <= 3.95,
+  },
+  {
+    label: 'telecom_high',
+    utility: 'telecom',
+    binMeanDepthM: 4.35,
+    widthPx: 3.2,
+    isTrunk: true,
+    match: (s) => s.meanDepthM > 3.95,
+  },
+  {
+    label: 'gas_branch',
     utility: 'gas',
-    binMeanDepthM: -1.3,
-    widthPx: 3.8,
+    binMeanDepthM: -1.15,
+    widthPx: 3.4,
     isTrunk: false,
-    match: () => true,
+    match: (s) => s.meanDepthM > -1.35,
   },
   {
-    label: 'water_branch',
+    label: 'gas_main',
+    utility: 'gas',
+    binMeanDepthM: -1.48,
+    widthPx: 4.2,
+    isTrunk: true,
+    match: (s) => s.meanDepthM <= -1.35,
+  },
+  {
+    label: 'water_shallow',
     utility: 'water',
-    binMeanDepthM: -1.95,
-    widthPx: 4.4,
+    binMeanDepthM: -1.5,
+    widthPx: 3.8,
     isTrunk: false,
-    match: (s) => s.meanDepthM > -2.5,
+    match: (s) => s.meanDepthM > -1.85,
+  },
+  {
+    label: 'water_mid',
+    utility: 'water',
+    binMeanDepthM: -2.2,
+    widthPx: 4.6,
+    isTrunk: false,
+    match: (s) => s.meanDepthM <= -1.85 && s.meanDepthM > -2.65,
   },
   {
     label: 'water_trunk',
     utility: 'water',
-    binMeanDepthM: -3.2,
+    binMeanDepthM: -3.35,
     widthPx: 6.8,
     isTrunk: true,
-    match: (s) => s.meanDepthM <= -2.5,
+    match: (s) => s.meanDepthM <= -2.65,
   },
   {
     label: 'sewage_upper',
     utility: 'sewage',
-    binMeanDepthM: -2.6,
-    widthPx: 4.6,
+    binMeanDepthM: -2.45,
+    widthPx: 4.4,
     isTrunk: false,
-    match: (s) => s.meanDepthM > -3.5,
+    match: (s) => s.meanDepthM > -3.2,
   },
   {
     label: 'sewage_mid',
     utility: 'sewage',
-    binMeanDepthM: -4.5,
-    widthPx: 6.0,
+    binMeanDepthM: -3.9,
+    widthPx: 5.6,
     isTrunk: true,
-    match: (s) => s.meanDepthM <= -3.5 && s.meanDepthM > -5.5,
+    match: (s) => s.meanDepthM <= -3.2 && s.meanDepthM > -4.8,
+  },
+  {
+    label: 'sewage_deep',
+    utility: 'sewage',
+    binMeanDepthM: -5.5,
+    widthPx: 6.8,
+    isTrunk: true,
+    match: (s) => s.meanDepthM <= -4.8 && s.meanDepthM > -6.3,
   },
   {
     label: 'sewage_outfall',
     utility: 'sewage',
-    binMeanDepthM: -6.8,
+    binMeanDepthM: -7.1,
     widthPx: 7.8,
     isTrunk: true,
-    match: (s) => s.meanDepthM <= -5.5,
+    match: (s) => s.meanDepthM <= -6.3,
   },
 ];
 
@@ -145,7 +193,10 @@ export function BhopalCesiumViewport() {
   const riserPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
   const riskPrimitiveRef = useRef<CesiumType.Primitive | null>(null);
   const highlightCollectionRef = useRef<CesiumType.PolylineCollection | null>(null);
+  const hubCollectionRef = useRef<CesiumType.PointPrimitiveCollection | null>(null);
   const bhopalUpVecRef = useRef<CesiumType.Cartesian3 | null>(null);
+  const [hoveredHubId, setHoveredHubId] = useState<string | null>(null);
+  const [hubHoverPos, setHubHoverPos] = useState<{ x: number; y: number } | null>(null);
 
   const {
     meta,
@@ -153,6 +204,7 @@ export function BhopalCesiumViewport() {
     segmentsById,
     loadedUtilities,
     risers,
+    hubs,
     visibleUtilities,
     showRisers,
     showRiskHeatmap,
@@ -170,14 +222,14 @@ export function BhopalCesiumViewport() {
     selectSegment,
   } = useGroundTruthStore();
 
-  // Compute alpha modulation from vertical Depth Slice slider
+  // Compute alpha modulation from vertical Depth/Elevation Slice slider
   const computeSliceAlpha = (binDepthM: number, isLegacyDriftView: boolean) => {
     const modeMul = isLegacyDriftView ? 0.68 : 1.0;
     if (depthFocusM === null) return 0.78 * modeMul;
     const dist = Math.abs(binDepthM - depthFocusM);
-    if (dist <= 0.75) return 0.95 * modeMul;
-    if (dist >= 2.2) return 0.08 * modeMul;
-    const t = 1 - (dist - 0.75) / (2.2 - 0.75);
+    if (dist <= 0.9) return 0.95 * modeMul;
+    if (dist >= 2.6) return 0.08 * modeMul;
+    const t = 1 - (dist - 0.9) / (2.6 - 0.9);
     return (0.08 + t * 0.87) * modeMul;
   };
 
@@ -286,6 +338,10 @@ export function BhopalCesiumViewport() {
         scene.primitives.add(hl);
         highlightCollectionRef.current = hl;
 
+        const hubPts = new Cesium.PointPrimitiveCollection();
+        scene.primitives.add(hubPts);
+        hubCollectionRef.current = hubPts;
+
         // Hover & Click interaction via scene.pick
         handler = new Cesium.ScreenSpaceEventHandler(scene.canvas);
         handler.setInputAction((movement: CesiumType.ScreenSpaceEventHandler.MotionEvent) => {
@@ -294,8 +350,18 @@ export function BhopalCesiumViewport() {
           lastHoverTime = now;
           const picked = scene.pick(movement.endPosition);
           if (picked && typeof picked.id === 'string') {
-            setHoveredSegment(picked.id, { x: movement.endPosition.x, y: movement.endPosition.y });
+            if (picked.id.startsWith('HUB:')) {
+              setHoveredHubId(picked.id.slice(4));
+              setHubHoverPos({ x: movement.endPosition.x, y: movement.endPosition.y });
+              if (useGroundTruthStore.getState().hoveredSegmentId !== null) setHoveredSegment(null, null);
+            } else {
+              setHoveredHubId(null);
+              setHubHoverPos(null);
+              setHoveredSegment(picked.id, { x: movement.endPosition.x, y: movement.endPosition.y });
+            }
           } else {
+            setHoveredHubId(null);
+            setHubHoverPos(null);
             if (useGroundTruthStore.getState().hoveredSegmentId !== null) {
               setHoveredSegment(null, null);
             }
@@ -304,7 +370,7 @@ export function BhopalCesiumViewport() {
 
         handler.setInputAction((click: CesiumType.ScreenSpaceEventHandler.PositionedEvent) => {
           const picked = scene.pick(click.position);
-          if (picked && typeof picked.id === 'string') {
+          if (picked && typeof picked.id === 'string' && !picked.id.startsWith('HUB:')) {
             selectSegment(picked.id, false);
           }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
@@ -492,6 +558,34 @@ export function BhopalCesiumViewport() {
     return () => clearTimeout(timer);
   }, [viewerReady, risers, showRisers, visibleUtilities, verticalExaggeration]);
 
+  // 4B. Real Bhopal Plants, Overhead Tanks, STPs, Substations & Civic Hubs (twin_hubs.json)
+  useEffect(() => {
+    const Cesium = cesiumModRef.current;
+    const col = hubCollectionRef.current;
+    if (!viewerReady || !Cesium || !col) return;
+    col.removeAll();
+    if (!hubs || hubs.length === 0) return;
+
+    const hubColors: Record<string, string> = {
+      water_tower: '#3B82F6',
+      stp: '#A39857',
+      substation: '#F59E0B',
+      civic: '#38BDF8',
+    };
+
+    for (const h of hubs) {
+      const elev = h.kind === 'substation' ? 7.5 * verticalExaggeration : h.kind === 'water_tower' ? 12 : 4;
+      col.add({
+        id: `HUB:${h.id}`,
+        position: Cesium.Cartesian3.fromDegrees(h.lon, h.lat, elev),
+        color: Cesium.Color.fromCssColorString(hubColors[h.kind] || '#38BDF8'),
+        outlineColor: Cesium.Color.fromCssColorString('#FFFFFF'),
+        outlineWidth: h.kind === 'civic' ? 1 : 2,
+        pixelSize: h.kind === 'civic' ? 6 : h.kind === 'stp' ? 12 : 10,
+      });
+    }
+  }, [viewerReady, hubs, verticalExaggeration]);
+
   // 5. High-Risk Overlay Toggle (R key or HUD button: renders critical segments >= 72 as deep red glowing tubes)
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -651,6 +745,7 @@ export function BhopalCesiumViewport() {
 
   const hoveredSeg = hoveredSegmentId ? segmentsById.get(hoveredSegmentId) : null;
   const hoverSpec = hoveredSeg ? CORE_UTILITIES.find((c) => c.id === hoveredSeg.utility) : null;
+  const hoveredHub = hoveredHubId ? hubs.find((h) => h.id === hoveredHubId) : null;
 
   return (
     <div className="relative w-full h-full bg-[#080A0F]">
@@ -663,6 +758,19 @@ export function BhopalCesiumViewport() {
       )}
 
       {/* One-line cursor hover engineering tooltip */}
+      {hoveredHub && hubHoverPos && (
+        <div
+          className="fixed z-40 pointer-events-none bg-[#091529] border border-cyan-400/60 px-2.5 py-1 rounded-[2px] text-[12px] font-mono text-cyan-100 whitespace-nowrap"
+          style={{
+            left: Math.min((typeof window !== 'undefined' ? window.innerWidth - 340 : 900), hubHoverPos.x + 14),
+            top: Math.max(12, hubHoverPos.y - 30),
+          }}
+        >
+          <span className="text-cyan-300 font-semibold">{hoveredHub.kind.replace('_', ' ').toUpperCase()}</span>
+          <span className="text-slate-400"> · </span>
+          <span>{hoveredHub.name}</span>
+        </div>
+      )}
       {hoveredSeg && hoverScreenPos && (
         <div
           className="fixed z-40 pointer-events-none bg-[#12151C] border border-[#2E333D] px-2.5 py-1 rounded-[2px] text-[12px] font-mono text-[#E5E7EB] whitespace-nowrap"
@@ -674,7 +782,7 @@ export function BhopalCesiumViewport() {
           <span className="inline-block w-2 h-2 rounded-full mr-2" style={{ backgroundColor: hoverSpec?.hex }} />
           <span>{hoveredSeg.id}</span>
           <span className="text-[#9CA3AF]"> · {hoverSpec?.label} · </span>
-          <span>Z={hoveredSeg.meanDepthM.toFixed(2)}m</span>
+          <span>Z={hoveredSeg.meanDepthM >= 0 ? '+' : ''}{hoveredSeg.meanDepthM.toFixed(2)}m</span>
           <span className="text-[#9CA3AF]"> · </span>
           <span>{hoveredSeg.material}</span>
           <span className="text-[#9CA3AF]"> · Risk </span>

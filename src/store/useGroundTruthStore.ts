@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  FacilityHub,
   GraphTwinMeta,
   TruthViewMode,
   UndergroundSegment,
@@ -14,6 +15,7 @@ interface GroundTruthState {
   segmentsByUtility: Record<UtilityLayer, UndergroundSegment[]>;
   segmentsById: Map<string, UndergroundSegment>;
   risers: VerticalRiser[];
+  hubs: FacilityHub[];
   loadedUtilities: Record<UtilityLayer, boolean>;
   loadingStatus: string;
   loadError: string | null;
@@ -30,6 +32,7 @@ interface GroundTruthState {
   hoveredSegmentId: string | null;
   hoverScreenPos: { x: number; y: number } | null;
   selectedSegmentId: string | null;
+  crossSectionModalOpen: boolean;
   flyToNonce: number;
   resetCameraNonce: number;
   dispatchedCrewIds: string[];
@@ -45,6 +48,7 @@ interface GroundTruthState {
   setSelectedWardFilter: (wardNum: number | null) => void;
   setHoveredSegment: (id: string | null, pos: { x: number; y: number } | null) => void;
   selectSegment: (id: string | null, flyTo?: boolean) => void;
+  setCrossSectionModalOpen: (v: boolean) => void;
   triggerCameraReset: () => void;
   dispatchCrew: (id: string) => void;
 }
@@ -84,6 +88,7 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
   },
   segmentsById: new Map(),
   risers: [],
+  hubs: [],
   loadedUtilities: {
     water: false,
     sewage: false,
@@ -112,6 +117,7 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
   hoveredSegmentId: null,
   hoverScreenPos: null,
   selectedSegmentId: null,
+  crossSectionModalOpen: false,
   flyToNonce: 0,
   resetCameraNonce: 0,
   dispatchedCrewIds: [],
@@ -180,6 +186,12 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
           }));
           set({ risers: parsedRisers });
         })(),
+        (async () => {
+          const r = await fetch('/data/bhopal/twin_hubs.json');
+          if (!r.ok) return;
+          const d = (await r.json()) as { hubs: FacilityHub[] };
+          set({ hubs: d.hubs || [] });
+        })(),
       ]);
 
       set({ loadingStatus: '' });
@@ -205,8 +217,10 @@ export const useGroundTruthStore = create<GroundTruthState>((set, get) => ({
   selectSegment: (id, flyTo = false) =>
     set((st) => ({
       selectedSegmentId: id,
+      crossSectionModalOpen: Boolean(id),
       flyToNonce: flyTo && id ? st.flyToNonce + 1 : st.flyToNonce,
     })),
+  setCrossSectionModalOpen: (v) => set({ crossSectionModalOpen: v }),
   triggerCameraReset: () => set((st) => ({ resetCameraNonce: st.resetCameraNonce + 1 })),
   dispatchCrew: (id) =>
     set((st) => ({

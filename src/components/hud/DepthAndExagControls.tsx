@@ -4,8 +4,8 @@ import React from 'react';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 const DEPTH_MARKS = [
-  { z: -0.8, label: 'Telecom (-0.8m)', color: '#14B8A6' },
-  { z: -1.1, label: 'Power (-1.1m)', color: '#D97706' },
+  { z: 6.0, label: 'Power (+6.0m)', color: '#D97706' },
+  { z: 4.1, label: 'Telecom (+4.1m)', color: '#14B8A6' },
   { z: -1.3, label: 'Gas (-1.3m)', color: '#EA580C' },
   { z: -2.0, label: 'Water (-2.0m)', color: '#3B82F6' },
   { z: -3.2, label: 'W-Trunk (-3.2m)', color: '#2563EB' },
@@ -17,6 +17,7 @@ export function DepthAndExagControls() {
     verticalExaggeration,
     depthFocusM,
     globeAlpha,
+    selectedSegmentId,
     setVerticalExaggeration,
     setDepthFocusM,
     setGlobeAlpha,
@@ -70,8 +71,12 @@ export function DepthAndExagControls() {
         </div>
       </div>
 
-      {/* Right-Bottom: Vertical Depth Slice Control (0m to -8.0m fades layers by depth) */}
-      <aside className="fixed right-2 bottom-2 z-30 cad-panel p-2.5 flex flex-col gap-2 w-48 select-none">
+      {/* Right-Bottom: Vertical Depth Slice Control (shifts left cleanly whenever RightSegmentPanel is open) */}
+      <aside
+        className={`fixed bottom-2 z-30 cad-panel p-2.5 flex flex-col gap-2 w-48 select-none transition-all duration-200 ${
+          selectedSegmentId ? 'right-[336px]' : 'right-2'
+        }`}
+      >
         <div className="flex items-center justify-between border-b border-[#2E333D] pb-1.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
             Depth Slice
@@ -89,19 +94,19 @@ export function DepthAndExagControls() {
         </div>
 
         <div className="flex items-center gap-2.5 h-44">
-          {/* Vertical range slider */}
+          {/* Vertical range slider: +7.5m overhead at top down to -8.0m sewer at bottom */}
           <div className="relative h-full flex items-center justify-center w-6">
             <input
               type="range"
               min={-8.0}
-              max={-0.5}
+              max={7.5}
               step={0.25}
-              value={depthFocusM ?? -2.5}
+              value={depthFocusM ?? -2.0}
               onChange={(e) => setDepthFocusM(parseFloat(e.target.value))}
-              aria-label="Depth slice focus metres"
+              aria-label="Elevation and depth slice focus metres"
               className="w-40 accent-[#3B82F6] cursor-pointer"
               style={{
-                transform: 'rotate(90deg)',
+                transform: 'rotate(-90deg)',
                 transformOrigin: 'center',
               }}
             />
@@ -128,7 +133,9 @@ export function DepthAndExagControls() {
         </div>
 
         <div className="text-[11px] font-mono tabular text-[#9CA3AF] border-t border-[#2E333D] pt-1 text-center">
-          {depthFocusM === null ? 'All strata (-0.6..-8.0m)' : `Focus Z = ${depthFocusM.toFixed(2)} m`}
+          {depthFocusM === null
+            ? 'All strata (+7.2..-8.0m)'
+            : `Focus Z = ${depthFocusM >= 0 ? '+' : ''}${depthFocusM.toFixed(2)} m`}
         </div>
       </aside>
     </>

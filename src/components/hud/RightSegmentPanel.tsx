@@ -3,16 +3,19 @@
 import React, { useMemo } from 'react';
 import { X } from 'lucide-react';
 import { UTILITY_BY_ID, riskScoreToHex } from '@/lib/constants/colors';
+import { computeCorridorTelemetry } from '@/lib/engines/corridorPhysics';
 import { computeSegmentRisk } from '@/lib/engines/predictor';
 import { useGroundTruthStore } from '@/store/useGroundTruthStore';
 
 export function RightSegmentPanel() {
   const {
     segmentsById,
+    segmentsByUtility,
     selectedSegmentId,
     verticalExaggeration,
     dispatchedCrewIds,
     selectSegment,
+    setCrossSectionModalOpen,
     dispatchCrew,
   } = useGroundTruthStore();
 
@@ -21,7 +24,12 @@ export function RightSegmentPanel() {
     return segmentsById.get(selectedSegmentId) || null;
   }, [segmentsById, selectedSegmentId]);
 
-  if (!seg) return null;
+  const telemetry = useMemo(() => {
+    if (!seg) return null;
+    return computeCorridorTelemetry(seg, segmentsByUtility);
+  }, [seg, segmentsByUtility]);
+
+  if (!seg || !telemetry) return null;
 
   const risk = computeSegmentRisk(seg);
   const utilMeta = UTILITY_BY_ID[seg.utility];
@@ -29,7 +37,7 @@ export function RightSegmentPanel() {
   const crewSent = dispatchedCrewIds.includes(seg.id);
 
   return (
-    <aside className="fixed right-2 top-14 z-30 w-80 max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-14rem)] overflow-y-auto custom-scrollbar">
+    <aside className="fixed right-2 top-14 z-30 w-80 max-w-[92vw] cad-panel flex flex-col max-h-[calc(100vh-4.5rem)] overflow-y-auto custom-scrollbar">
       <div className="px-3 py-2.5 border-b border-[#2E333D] flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -71,12 +79,12 @@ export function RightSegmentPanel() {
 
       <div className="p-3 border-b border-[#2E333D]">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF] mb-2">
-          Subsurface Specs
+          Corridor Specs
         </div>
         <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[12px]">
-          <dt className="text-[#9CA3AF]">True Depth (Z)</dt>
+          <dt className="text-[#9CA3AF]">{seg.meanDepthM >= 0 ? 'Overhead Elev (Z)' : 'Buried Depth (Z)'}</dt>
           <dd className="text-right font-mono tabular text-[#F9FAFB]">
-            {seg.meanDepthM.toFixed(2)} m ({(seg.meanDepthM * verticalExaggeration).toFixed(1)} m @ {verticalExaggeration}x)
+            {seg.meanDepthM >= 0 ? '+' : ''}{seg.meanDepthM.toFixed(2)} m ({seg.meanDepthM >= 0 ? '+' : ''}{(seg.meanDepthM * verticalExaggeration).toFixed(1)} m @ {verticalExaggeration}x)
           </dd>
 
           <dt className="text-[#9CA3AF]">Material</dt>
@@ -91,6 +99,76 @@ export function RightSegmentPanel() {
           <dt className="text-[#9CA3AF]">Era Zone</dt>
           <dd className="text-right text-[#E5E7EB] truncate">{seg.eraLabel}</dd>
         </dl>
+      </div>
+
+      <div className="p-3 border-b border-[#2E333D]">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+            Live Pipe Telemetry
+          </span>
+          <span
+            className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[10px] border ${
+              telemetry.conditionSeverity === 'crit'
+                ? 'border-red-500/50 bg-red-950/40 text-red-300'
+                : telemetry.conditionSeverity === 'warn'
+                ? 'border-amber-500/50 bg-amber-950/40 text-amber-300'
+                : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
+            }`}
+          >
+            {telemetry.conditionTag}
+          </span>
+        </div>
+        <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[12px]">
+          <dt className="text-[#9CA3AF]">{telemetry.primaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-[#F9FAFB]">{telemetry.primaryValue}</dd>
+
+          <dt className="text-[#9CA3AF]">{telemetry.secondaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-[#E5E7EB]">{telemetry.secondaryValue}</dd>
+
+          <dt className="text-[#9CA3AF]">{telemetry.tertiaryLabel}</dt>
+          <dd className="text-right font-mono tabular text-[#E5E7EB]">{telemetry.tertiaryValue}</dd>
+        </dl>
+      </div>
+
+      <div className="p-3 border-b border-[#2E333D] space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
+          Surrounding Corridor
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+          <div className="cad-subpanel p-1.5">
+            <div className="text-[#9CA3AF] text-[10px]">SOIL PROFILE</div>
+            <div className="text-[#E5E7EB] truncate">{telemetry.soilType}</div>
+          </div>
+          <div className="cad-subpanel p-1.5">
+            <div className="text-[#9CA3AF] text-[10px]">WATER TABLE</div>
+            <div className="text-cyan-300">-{telemetry.groundwaterLevelM.toFixed(1)} m BGL</div>
+          </div>
+        </div>
+        {telemetry.nearbyUtilities.length > 0 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-[10px] font-mono text-[#9CA3AF] uppercase">Co-Located Utilities Nearby</div>
+            <div className="flex flex-wrap gap-1">
+              {telemetry.nearbyUtilities.map((nu) => {
+                const nuMeta = UTILITY_BY_ID[nu.utility];
+                return (
+                  <button
+                    key={nu.id}
+                    type="button"
+                    onClick={() => selectSegment(nu.id, false)}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#1C202A] border border-[#2E333D] hover:border-cyan-400/50 text-[10px] font-mono text-[#E5E7EB]"
+                    title={`Jump to ${nu.id}`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: nuMeta.hex }} />
+                    <span>{nuMeta.label}</span>
+                    <span className="text-[#9CA3AF]">
+                      {nu.zM >= 0 ? '+' : ''}{nu.zM.toFixed(1)}m
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="p-3 border-b border-[#2E333D] space-y-2">
@@ -126,6 +204,12 @@ export function RightSegmentPanel() {
         <div className="text-[11px] text-[#9CA3AF]">
           Action: <span className="text-[#E5E7EB]">{risk.recommendedAction}</span>
         </div>
+        <button
+          onClick={() => setCrossSectionModalOpen(true)}
+          className="w-full py-1.5 px-3 text-[12px] font-mono font-semibold rounded-[2px] border border-cyan-400/50 bg-[#0A1D3B] hover:bg-cyan-950/70 text-cyan-200 transition-colors"
+        >
+          Open 3D Cross-Section
+        </button>
         <button
           onClick={() => dispatchCrew(seg.id)}
           disabled={crewSent}

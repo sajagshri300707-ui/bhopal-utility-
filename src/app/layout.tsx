@@ -9,14 +9,15 @@ import '@fontsource/ibm-plex-mono/600.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Bhopal Utility Network Twin · BMC / DISCOM Operations',
-  description: 'Engineering control interface for Bhopal water, sewer, power, gas, and telecom networks.',
+  title: 'TerraLens — Making Invisible Infrastructure Visible',
+  description:
+    'A living 3D subsurface digital twin uniting utility maps, confidence scoring, field updates, and cross-utility clash detection.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark">
-      <body className="antialiased bg-[#16181D] text-[#E5E7EB]">
+      <body className="antialiased bg-[#040B1A] text-[#E5E7EB]">
         {children}
       </body>
     </html>

@@ -18,8 +18,8 @@ interface StreetAScene3DProps {
   isModalOpen: boolean;
 }
 
-const DEFAULT_CAM_POS = new THREE.Vector3(-12.5, 5.4, 12.6);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0.4, -1.2, 0.0);
+const DEFAULT_CAM_POS = new THREE.Vector3(-14.2, 6.8, 16.5);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0.6, 0.8, 0.0);
 
 function buildWireframeTube(
   start: THREE.Vector3,
@@ -194,9 +194,9 @@ export function StreetAScene3D({
     controls.target.copy(DEFAULT_CAM_TARGET);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.56;
+    controls.maxPolarAngle = Math.PI * 0.72;
     controls.minDistance = 4;
-    controls.maxDistance = 36;
+    controls.maxDistance = 42;
     controls.update();
     controlsRef.current = controls;
 
@@ -288,19 +288,28 @@ export function StreetAScene3D({
       buildWireframeTube(new THREE.Vector3(1.1, -1.88, -2.4), new THREE.Vector3(1.1, -1.88, 1.2), 0.16, UTILITY_CONFIG.water.hex)
     );
 
-    // ELECTRIC (Red): Twin 11kV Ducts + Crossover Spur at P-03 + Bend at P-09
+    // ELECTRIC (Red, Overhead +Z on Poles): 11kV Three-Phase & LT Circuit + Cross-Street Span at P-03 + Terminal Bend at P-09
     utilityGroups.electric.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, -1.05, -1.1), new THREE.Vector3(12.4, -1.12, -1.1), 0.15, UTILITY_CONFIG.electric.hex),
-      buildWireframeTube(new THREE.Vector3(-12.5, -1.05, -1.48), new THREE.Vector3(8.8, -1.08, -1.48), 0.12, UTILITY_CONFIG.electric.hex),
-      buildWireframeTube(new THREE.Vector3(-1.8, -1.02, -1.1), new THREE.Vector3(-1.8, -1.02, 1.55), 0.13, UTILITY_CONFIG.electric.hex),
-      buildWireframeTube(new THREE.Vector3(12.4, -1.12, -1.1), new THREE.Vector3(14.5, -1.12, -3.6), 0.14, UTILITY_CONFIG.electric.hex)
+      buildWireframeTube(new THREE.Vector3(-12.5, 5.5, -1.1), new THREE.Vector3(12.4, 5.35, -1.1), 0.075, UTILITY_CONFIG.electric.hex, 12),
+      buildWireframeTube(new THREE.Vector3(-12.5, 4.95, -1.55), new THREE.Vector3(8.8, 4.95, -1.55), 0.06, UTILITY_CONFIG.electric.hex, 12),
+      buildWireframeTube(new THREE.Vector3(-1.8, 5.2, -1.1), new THREE.Vector3(-1.8, 5.2, 1.55), 0.065, UTILITY_CONFIG.electric.hex, 12),
+      buildWireframeTube(new THREE.Vector3(12.4, 5.35, -1.1), new THREE.Vector3(14.5, 5.35, -3.6), 0.07, UTILITY_CONFIG.electric.hex, 12)
     );
+    // Overhead Utility Poles with Crossarms carrying Electric (+5.5m) & Telecom (+4.0m) along Street A
+    for (const px of [-9.2, -1.8, 5.4, 12.4]) {
+      const poleMesh = buildWireframeTube(new THREE.Vector3(px, 0.25, -1.25), new THREE.Vector3(px, 5.85, -1.25), 0.11, '#94A3B8', 12);
+      const hvArm = buildWireframeTube(new THREE.Vector3(px, 5.45, -1.75), new THREE.Vector3(px, 5.45, -0.75), 0.045, '#BAE6FD', 8);
+      const telArm = buildWireframeTube(new THREE.Vector3(px, 4.05, -1.25), new THREE.Vector3(px, 4.05, 0.55), 0.04, '#67E8F9', 8);
+      utilityGroups.electric.add(poleMesh, hvArm);
+      utilityGroups.data.add(telArm);
+    }
 
-    // DATA (Green): Dual Fiber Conduits + Telemetry Spur to Gas Pit P-08
+    // DATA (Green, Overhead Aerial Fiber +Z): Dual ADSS Fiber + P-03 Crossover Sag + Telemetry Span to P-08
     utilityGroups.data.add(
-      buildWireframeTube(new THREE.Vector3(-12.5, -0.82, 0.05), new THREE.Vector3(14.8, -0.82, 0.05), 0.11, UTILITY_CONFIG.data.hex),
-      buildWireframeTube(new THREE.Vector3(-12.5, -0.92, 0.45), new THREE.Vector3(12.2, -0.92, 0.45), 0.11, UTILITY_CONFIG.data.hex),
-      buildWireframeTube(new THREE.Vector3(10.9, -0.86, 0.05), new THREE.Vector3(10.9, -0.86, 1.5), 0.09, UTILITY_CONFIG.data.hex)
+      buildWireframeTube(new THREE.Vector3(-12.5, 4.1, -0.25), new THREE.Vector3(14.8, 4.0, -0.25), 0.06, UTILITY_CONFIG.data.hex, 12),
+      buildWireframeTube(new THREE.Vector3(-12.5, 3.75, 0.25), new THREE.Vector3(12.2, 3.75, 0.25), 0.055, UTILITY_CONFIG.data.hex, 12),
+      buildWireframeTube(new THREE.Vector3(-1.8, 4.55, 0.25), new THREE.Vector3(-1.8, 4.55, 1.35), 0.05, UTILITY_CONFIG.data.hex, 12),
+      buildWireframeTube(new THREE.Vector3(10.9, 3.95, -0.25), new THREE.Vector3(10.9, 3.95, 1.5), 0.045, UTILITY_CONFIG.data.hex, 12)
     );
 
     // GAS (Yellow): MP-Gas Main + Jog toward P-03 Electric Conflict
@@ -563,7 +572,10 @@ export function StreetAScene3D({
             {hoveredInfo.point.utilitiesPresent.map((u) => UTILITY_CONFIG[u].label).join(' + ')}
           </span>
           <span className="text-slate-400"> · </span>
-          <span className="text-cyan-200">{hoveredInfo.point.summaryDepthM.toFixed(2)} m</span>
+          <span className="text-cyan-200">
+            {hoveredInfo.point.summaryDepthM >= 0 ? '+' : ''}
+            {hoveredInfo.point.summaryDepthM.toFixed(2)} m
+          </span>
         </div>
       )}
     </div>

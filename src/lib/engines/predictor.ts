@@ -19,14 +19,21 @@ export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessme
 
   const mLower = seg.material.toLowerCase();
   const matPts =
-    mLower.includes('cast iron') || mLower.includes('brick') || mLower.includes('pilc')
+    mLower.includes('cast iron') || mLower.includes('brick') || mLower.includes('pilc') || mLower.includes('acsr') || mLower.includes('copper')
       ? 24
       : mLower.includes('rcc') || mLower.includes('steel')
       ? 15
       : 8;
 
   const eraPts = seg.eraIndex === 0 ? 22 : seg.eraIndex === 1 ? 12 : 4;
-  const depthCoverPts = Math.abs(seg.meanDepthM) < 1.1 ? 16 : seg.isTrunk ? 14 : 8;
+  const isOverhead = seg.meanDepthM > 0;
+  const depthCoverPts = isOverhead
+    ? (seg.meanDepthM < 4.3 ? 15 : 8)
+    : Math.abs(seg.meanDepthM) < 1.1
+    ? 16
+    : seg.isTrunk
+    ? 14
+    : 8;
   const uncertaintyPts = seg.hasRecordedDrift ? 18 : 5;
   const abandonedPts = seg.isAbandoned ? 20 : 0;
 
@@ -35,7 +42,7 @@ export function computeSegmentRisk(seg: UndergroundSegment): SegmentRiskAssessme
     { label: `Material (${seg.material.split(' ')[0]})`, points: matPts, maxPoints: 25 },
     { label: seg.eraIndex === 0 ? 'Pre-1975 Corridor Stress' : 'Soil / Corridor Load', points: eraPts, maxPoints: 24 },
     { label: 'Recorded vs Built Drift', points: uncertaintyPts, maxPoints: 20 },
-    { label: seg.isAbandoned ? 'Abandoned Dead-End Stub' : 'Cover / Surge Pressure', points: Math.max(depthCoverPts, abandonedPts), maxPoints: 22 },
+    { label: seg.isAbandoned ? 'Abandoned Dead-End Stub' : isOverhead ? 'Overhead Sag / Pole Clearance' : 'Cover / Surge Pressure', points: Math.max(depthCoverPts, abandonedPts), maxPoints: 22 },
   ];
 
   const topFactors = [...candidates].sort((a, b) => b.points - a.points).slice(0, 3);

@@ -38,6 +38,20 @@ export function TopControlBar() {
   return (
     <header className="fixed top-2 left-2 right-2 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
       <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <a
+          href="/"
+          className="cad-panel px-2.5 py-1 text-[12px] font-mono text-cyan-300 hover:text-cyan-100 hover:border-cyan-500/50 transition-colors"
+          title="Back to TerraLens Landing Page"
+        >
+          TerraLens
+        </a>
+        <a
+          href="/street-a"
+          className="cad-panel px-2.5 py-1 text-[12px] font-mono text-[#9CA3AF] hover:text-[#E5E7EB] hover:border-[#4B5563] transition-colors hidden xl:inline-flex"
+          title="Open Street A Holographic Cutaway"
+        >
+          Street A
+        </a>
         {/* Recorded map vs Ground truth switch */}
         <div className="cad-panel p-0.5 flex items-center" role="group" aria-label="Truth layer mode">
           <button

@@ -495,37 +495,77 @@ const stpSinks = [];
 const substations = [];
 const fuelNodes = [];
 const telecomHubs = [];
+const civicHubs = [];
+const facilityHubs = []; // Exported to twin_hubs.json for 3D Cesium plant/hub markers
 
 for (const uf of utilsRaw.features) {
-  const cat = uf.properties?.category || '';
-  const coords = uf.geometry?.type === 'Point' ? uf.geometry.coordinates : uf.geometry?.coordinates?.[0]?.[0] || uf.geometry?.coordinates?.[0];
+  const p = uf.properties || {};
+  const coords =
+    uf.geometry?.type === 'Point'
+      ? uf.geometry.coordinates
+      : uf.geometry?.coordinates?.[0]?.[0] || uf.geometry?.coordinates?.[0];
   if (!coords || coords.length < 2) continue;
   const nid = findNearestMainNode(coords[0], coords[1]);
   if (nid === -1) continue;
-  const entry = { nid, name: uf.properties?.name || cat, lon: coords[0], lat: coords[1] };
-  if (cat === 'water_tower' || cat === 'water_works') waterSources.push(entry);
-  else if (cat === 'sewage_stp') stpSinks.push(entry);
-  else if (cat === 'substation' || cat === 'transformer' || cat === 'power_plant') substations.push(entry);
-  else if (cat === 'fuel_station') fuelNodes.push(entry);
-  else if (cat === 'telecom_tower') telecomHubs.push(entry);
+
+  const lon = r5(coords[0]);
+  const lat = r5(coords[1]);
+  const rawName = p.name || p['name:en'] || '';
+
+  if (p.man_made === 'water_tower' || p.man_made === 'water_works' || p.man_made === 'pipeline') {
+    const label = rawName || `Overhead Water Tank #${waterSources.length + 1}`;
+    const entry = { nid, name: label, lon, lat };
+    waterSources.push(entry);
+    facilityHubs.push({ id: `HUB-W-${waterSources.length}`, name: label, kind: 'water_tower', lon, lat });
+  } else if (p.man_made === 'wastewater_plant') {
+    const label = rawName || `Wastewater STP #${stpSinks.length + 1}`;
+    const entry = { nid, name: label, lon, lat };
+    stpSinks.push(entry);
+    facilityHubs.push({ id: `HUB-S-${stpSinks.length}`, name: label, kind: 'stp', lon, lat });
+  } else if (p.power === 'plant' || p.power === 'substation' || p.power === 'transformer') {
+    const label = rawName || (p.power === 'plant' ? 'Power Plant' : p.power === 'substation' ? 'Grid Substation' : 'Distribution Transformer');
+    const entry = { nid, name: label, lon, lat };
+    substations.push(entry);
+    facilityHubs.push({ id: `HUB-E-${substations.length}`, name: label, kind: 'substation', lon, lat });
+  } else if (p.amenity === 'hospital' || p.railway === 'station' || p.amenity === 'fire_station') {
+    const label = rawName || (p.railway === 'station' ? 'Railway Station' : p.amenity === 'fire_station' ? 'Fire Station' : 'Hospital Hub');
+    const entry = { nid, name: label, lon, lat };
+    civicHubs.push(entry);
+    if (rawName || civicHubs.length % 3 === 1) {
+      facilityHubs.push({ id: `HUB-C-${civicHubs.length}`, name: label, kind: 'civic', lon, lat });
+    }
+  }
 }
+
+console.log(
+  `Parsed real OSM hubs -> WaterTowers:${waterSources.length}, STPs:${stpSinks.length}, PowerSubstations:${substations.length}, CivicHubs:${civicHubs.length}`
+);
 
 // Add lowest elevation boundary sinks alongside real STPs so outer watersheds converge smoothly
 const sortedByElev = Array.from({ length: nodeCoords.length }, (_, i) => i)
   .filter((i) => roadDsu.find(i) === mainRoot)
   .sort((a, b) => nodeCoords[a][2] - nodeCoords[b][2]);
-for (let i = 0; i < Math.min(8, sortedByElev.length); i += 1) {
-  const nid = sortedByElev[i * 12];
+for (let i = 0; i < Math.min(6, sortedByElev.length); i += 1) {
+  const nid = sortedByElev[i * 18];
   if (nid !== undefined && !stpSinks.some((s) => s.nid === nid)) {
     stpSinks.push({ nid, name: `Basin Low-Point STP-${i + 1}`, lon: nodeCoords[nid][0], lat: nodeCoords[nid][1] });
   }
 }
 
-// Ensure at least 1 hub per source list
+// High-density residential society / building cluster nodes for Gas & Telecom spine routing
+const societyNodes = Array.from({ length: nodeCoords.length }, (_, i) => i)
+  .filter((i) => roadDsu.find(i) === mainRoot && nodeCoords[i][5] >= 6)
+  .filter((_, idx) => idx % 20 === 0)
+  .slice(0, 24)
+  .map((nid, idx) => ({ nid, name: `Society Cluster-${idx + 1}`, lon: nodeCoords[nid][0], lat: nodeCoords[nid][1] }));
+
+// Ensure at least 1 hub per source list & connect major civic/society hubs into trunks
 if (waterSources.length === 0) waterSources.push({ nid: sortedByElev[Math.floor(sortedByElev.length * 0.7)], name: 'Upper Lake WTP', lon: 77.38, lat: 23.25 });
 if (substations.length === 0) substations.push({ nid: mainEdgeIds[0] ? roadEdges[mainEdgeIds[0]].u : 0, name: 'Arera 132kV Grid', lon: 77.43, lat: 23.22 });
-if (fuelNodes.length === 0) fuelNodes.push(...substations.slice(0, 6));
-if (telecomHubs.length === 0) telecomHubs.push(...substations.slice(0, 8));
+const waterAnchors = [...waterSources.slice(0, 32), ...civicHubs.slice(0, 14)];
+const powerAnchors = [...substations.slice(0, 32), ...civicHubs.slice(0, 14)];
+fuelNodes.push(...civicHubs.filter((_, i) => i % 6 === 0).slice(0, 12), ...societyNodes.slice(0, 14));
+telecomHubs.push(...substations.slice(0, 10), ...civicHubs.filter((_, i) => i % 5 === 0).slice(0, 14), ...societyNodes.slice(0, 10));
 
 // Helper: Shortest-path unweighted/weighted BFS connecting a list of anchor nodes onto a layer's edge Set
 function connectAnchorsViaRoad(anchors, targetEdgeSet, edgeCostFn) {
@@ -544,7 +584,7 @@ function connectAnchorsViaRoad(anchors, targetEdgeSet, edgeCostFn) {
     dist[start] = 0;
     let found = -1;
     let steps = 0;
-    while (pq.length > 0 && steps < 9000) {
+    while (pq.length > 0 && steps < 60000) {
       // Min-pop for small active front (swap last)
       let minI = 0;
       for (let k = 1; k < pq.length; k++) if (pq[k][0] < pq[minI][0]) minI = k;
@@ -579,14 +619,24 @@ function connectAnchorsViaRoad(anchors, targetEdgeSet, edgeCostFn) {
   }
 }
 
-// Helper: Ensure strictly 1 connected component on selected edgeSet by keeping largest component
-// AND adding short bridge shortest-paths if needed, OR growing strictly by BFS outward from backbone!
-function growConnectedLayer(seedNodes, arterialOnlyFn, targetFraction, allowLoopRatio, allowOldDeadEnds) {
+// Helper: Ensure strictly 1 connected component on selected edgeSet by growing outward with utility-specific corridor preference
+function growConnectedLayer(
+  seedNodes,
+  arterialOnlyFn,
+  targetFraction,
+  allowLoopRatio,
+  allowOldDeadEnds,
+  anchorCostFn,
+  neighborSortSeed = 1,
+  edgePrefFn = () => 1.0
+) {
   const edgeSet = new Set();
   const nodeVisited = new Uint8Array(nodeCoords.length);
-  // Step 1: Connect all source anchors along continuous trunks
-  connectAnchorsViaRoad(seedNodes, edgeSet, (e) =>
-    ['motorway', 'trunk', 'primary', 'secondary'].includes(e.hw) ? e.lenM * 0.45 : e.lenM * 1.4
+  // Step 1: Connect all source anchors along utility-preferred continuous trunks
+  connectAnchorsViaRoad(
+    seedNodes,
+    edgeSet,
+    anchorCostFn || ((e) => (['motorway', 'trunk', 'primary', 'secondary'].includes(e.hw) ? e.lenM * 0.45 : e.lenM * 1.4))
   );
   for (const eid of edgeSet) {
     nodeVisited[roadEdges[eid].u] = 1;
@@ -607,7 +657,15 @@ function growConnectedLayer(seedNodes, arterialOnlyFn, targetFraction, allowLoop
   while (qHead < queue.length && edgeSet.size < maxEdges) {
     const u = queue[qHead++];
     const eraU = nodeCoords[u][3];
-    for (const { to, eid } of roadAdj[u]) {
+    // Deterministic per-utility neighbor ordering so different utilities take genuinely different street routes
+    const neighbors = [...roadAdj[u]].sort((a, b) => {
+      const eA = roadEdges[a.eid];
+      const eB = roadEdges[b.eid];
+      const hA = ((a.eid * 2654435761 + neighborSortSeed * 1013904223) >>> 0) / 4294967296;
+      const hB = ((b.eid * 2654435761 + neighborSortSeed * 1013904223) >>> 0) / 4294967296;
+      return edgePrefFn(eA) + hA * 0.65 - (edgePrefFn(eB) + hB * 0.65);
+    });
+    for (const { to, eid } of neighbors) {
       if (edgeSet.has(eid)) continue;
       const e = roadEdges[eid];
       if (!arterialOnlyFn(e, eraU)) continue;
@@ -618,7 +676,7 @@ function growConnectedLayer(seedNodes, arterialOnlyFn, targetFraction, allowLoop
         queue.push(to);
       } else {
         // Closing loop vs Old Bhopal dead-end rule
-        const loopProb = eraU === 0 && allowOldDeadEnds ? 0.14 : allowLoopRatio;
+        const loopProb = eraU === 0 && allowOldDeadEnds ? 0.12 : allowLoopRatio;
         if (rand() < loopProb) {
           edgeSet.add(eid);
         }
@@ -629,42 +687,54 @@ function growConnectedLayer(seedNodes, arterialOnlyFn, targetFraction, allowLoop
   return { edgeSet, trunkSet: new Set([...edgeSet].filter((eid) => ['motorway', 'trunk', 'primary', 'secondary'].includes(roadEdges[eid].hw))) };
 }
 
-// 7. BUILD EACH OF THE 5 UTILITY GRAPHS
+// 7. BUILD EACH OF THE 5 UTILITY GRAPHS WITH DISTINCT REAL-WORLD ROUTING FOOTPRINTS
 
-// (A) WATER: Treatment plants + overhead tanks -> long trunk mains (-2.5..-4.0m) -> loops & Old Bhopal dead ends (-1.5..-2.5m)
+// (A) WATER: Real overhead water tanks & treatment plants -> arterial trunk mains -> hospitals/societies & Old Bhopal dead ends
 const waterGraph = growConnectedLayer(
-  waterSources,
+  waterAnchors,
   () => true,
-  0.88,
-  0.55,
-  true
+  0.72,
+  0.52,
+  true,
+  (e) => (['motorway', 'trunk', 'primary'].includes(e.hw) ? e.lenM * 0.4 : e.lenM * 1.35),
+  17,
+  (e) => (['primary', 'secondary', 'residential'].includes(e.hw) ? 0.3 : 0.8)
 );
 
-// (B) POWER: Substations -> 11kV feeders (-1.1..-1.4m) -> street distribution lines (-0.8..-1.1m)
+// (B) POWER (Overhead): Real power plants & substations -> prefers secondary/tertiary pole corridors -> civic hubs
 const powerGraph = growConnectedLayer(
-  substations,
-  () => true,
-  0.78,
-  0.48,
-  true
+  powerAnchors,
+  (e, era) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(e.hw) || rand() < (era === 0 ? 0.72 : 0.85),
+  0.62,
+  0.42,
+  true,
+  (e) => (['secondary', 'tertiary'].includes(e.hw) ? e.lenM * 0.45 : e.lenM * 1.15),
+  53,
+  (e) => (['secondary', 'tertiary', 'unclassified'].includes(e.hw) ? 0.25 : 0.9)
 );
 
-// (C) GAS: Main-road arterial spines connecting fuel stations + colony branches mostly in Mid/New zones (-1.0..-1.6m)
+// (C) GAS: Main-road spines connecting fuel hubs + Mid/New Bhopal residential grids (rare in narrow Old Bhopal lanes)
 const gasGraph = growConnectedLayer(
   fuelNodes,
-  (e, era) => ['motorway', 'trunk', 'primary', 'secondary'].includes(e.hw) || (era >= 1 && rand() < 0.72),
+  (e, era) => ['motorway', 'trunk', 'primary', 'secondary'].includes(e.hw) || (era >= 1 && rand() < 0.76),
+  0.29,
   0.34,
-  0.35,
-  false
+  false,
+  (e) => (['trunk', 'primary', 'secondary'].includes(e.hw) ? e.lenM * 0.4 : e.lenM * 1.6),
+  97,
+  (e) => (e.era >= 1 ? 0.25 : 1.1)
 );
 
-// (D) TELECOM: Main-road OFC spines anchoring telecom hubs + FTTx branches mostly in Mid/New zones (-0.6..-1.0m)
+// (D) TELECOM (Overhead): Commercial/arterial fiber spines + Mid/New Bhopal FTTx branches
 const telecomGraph = growConnectedLayer(
   telecomHubs,
-  (e, era) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(e.hw) || (era >= 1 && rand() < 0.8),
-  0.42,
-  0.42,
-  false
+  (e, era) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(e.hw) || (era >= 1 && rand() < 0.78),
+  0.36,
+  0.38,
+  false,
+  (e) => (['primary', 'secondary', 'tertiary'].includes(e.hw) ? e.lenM * 0.45 : e.lenM * 1.4),
+  139,
+  (e) => (['tertiary', 'secondary', 'primary'].includes(e.hw) ? 0.3 : 0.95)
 );
 
 // (E) SEWER: Strictly gravity-directed downhill river-tributary drainage tree toward STPs & low basins!
@@ -692,7 +762,7 @@ for (const eid of sewerEdgeSet) {
   if (sewerCost[e.v] === Infinity) { sewerCost[e.v] = 1; spq.push([1, e.v]); }
 }
 
-const maxSewerNodes = Math.floor(nodeCoords.length * 0.85);
+const maxSewerNodes = Math.floor(nodeCoords.length * 0.62);
 while (spq.length > 0 && sewerOrder.length < maxSewerNodes) {
   let mi = 0;
   for (let k = 1; k < spq.length; k++) if (spq[k][0] < spq[mi][0]) mi = k;
@@ -744,15 +814,23 @@ console.log(
   `Graph edges per utility -> Water:${waterGraph.edgeSet.size}, Sewer:${sewerEdgeSet.size}, Power:${powerGraph.edgeSet.size}, Gas:${gasGraph.edgeSet.size}, Telecom:${telecomGraph.edgeSet.size}`
 );
 
-// 8. Assign Depth Z (-ve metres) + Crossing Over/Under Clearances + Attributes
-// Shared per-vertex Z table so crossing utilities always keep >= 0.28m clearance
-const vertexDepths = new Map(); // `${utility}_${nodeId}` -> depthM
+// 8. Assign Place-Driven Vertical Z (overhead +ve metres for Power & Telecom on poles, underground -ve metres for Gas/Water/Sewer)
+// Z responds to road class (arterial load cover vs narrow lane), Copernicus DEM elevation, soil swell, and catchment slope.
+const nodeMaxHw = new Uint8Array(nodeCoords.length); // 1=local, 2=collector, 3=arterial
+for (const eid of mainEdgeIds) {
+  const e = roadEdges[eid];
+  const rank = ['motorway', 'trunk', 'primary'].includes(e.hw) ? 3 : ['secondary', 'tertiary'].includes(e.hw) ? 2 : 1;
+  if (rank > nodeMaxHw[e.u]) nodeMaxHw[e.u] = rank;
+  if (rank > nodeMaxHw[e.v]) nodeMaxHw[e.v] = rank;
+}
+
+const vertexDepths = new Map(); // `${utility}_${nodeId}` -> elevationZ_m
 const BASE_BANDS = {
-  telecom: { lo: -1.0, hi: -0.6 },
-  electricity: { lo: -1.4, hi: -0.8 },
-  gas: { lo: -1.6, hi: -1.0 },
-  water: { lo: -4.0, hi: -1.5 },
-  sewage: { lo: -8.0, hi: -2.0 },
+  electricity: { lo: 4.6, hi: 7.2 },  // Overhead 11kV / LT feeders (+4.6m in narrow lanes up to +7.2m on arterials)
+  telecom: { lo: 3.2, hi: 4.8 },      // Overhead OFC / aerial cables (+3.2m to +4.8m)
+  gas: { lo: -1.6, hi: -1.0 },        // Buried gas (-1.0m colony to -1.6m arterial)
+  water: { lo: -4.0, hi: -1.2 },      // Buried water (-1.2m Old Bhopal lanes to -4.0m heavy arterial trunks)
+  sewage: { lo: -8.0, hi: -2.0 },     // Buried gravity sewer (-2.0m ridges down to -8.0m outfall basins)
 };
 
 function computeNodeUtilityDepth(util, nid, isTrunk) {
@@ -760,18 +838,24 @@ function computeNodeUtilityDepth(util, nid, isTrunk) {
   if (vertexDepths.has(key)) return vertexDepths.get(key);
   const era = nodeCoords[nid][3];
   const elev = nodeCoords[nid][2];
+  const hwRank = nodeMaxHw[nid] || 1;
+  const clayBonus = elev < 508 ? 0.22 : 0; // deeper cover / taller clearance in low-basin Black Cotton Clay
   let z;
-  if (util === 'telecom') {
-    z = isTrunk ? -0.92 - rand() * 0.06 : -0.64 - rand() * 0.24;
-  } else if (util === 'electricity') {
-    z = isTrunk ? -1.25 - rand() * 0.13 : -0.85 - rand() * 0.25;
+  if (util === 'electricity') {
+    const base = hwRank === 3 ? 6.45 : hwRank === 2 ? 5.65 : era === 0 ? 4.8 : 5.25;
+    z = base + (isTrunk ? 0.45 : 0) + (rand() * 0.35 - 0.15);
+  } else if (util === 'telecom') {
+    const base = hwRank === 3 ? 4.35 : hwRank === 2 ? 3.85 : era === 0 ? 3.35 : 3.6;
+    z = base + (isTrunk ? 0.25 : 0) + (rand() * 0.22 - 0.1);
   } else if (util === 'gas') {
-    z = isTrunk ? -1.42 - rand() * 0.14 : -1.06 - rand() * 0.28;
+    z = hwRank === 3 ? -1.45 - rand() * 0.14 : hwRank === 2 ? -1.25 - rand() * 0.14 : -1.04 - rand() * 0.16;
   } else if (util === 'water') {
-    if (isTrunk) z = -2.55 - rand() * 1.25; // trunk mains up to -4.0m
-    else z = -1.55 - rand() * 0.85 - (era === 2 ? 0.08 : 0); // distribution -1.5 to -2.5m
+    if (isTrunk || hwRank === 3) z = -2.75 - clayBonus - rand() * 0.95; // deep heavy-load arterial trunk
+    else if (hwRank === 2) z = -2.05 - clayBonus - rand() * 0.45;
+    else if (era === 0) z = -1.28 - rand() * 0.38; // shallow Old Bhopal distribution
+    else z = -1.65 - clayBonus - rand() * 0.4;
   } else {
-    // Sewer: -2.0m at upper building cluster leaves, deepening downhill along tributary order down to -8.0m
+    // Sewer: -2.0m at upper ridges, deepening continuously downhill along catchment flow & low DEM basins down to -8.0m
     const flow = downstreamAccum[nid];
     const orderDepth = Math.min(4.6, Math.log2(1 + flow) * 0.56);
     const elevDropDepth = clamp((545 - elev) * 0.025, 0, 1.3);
@@ -783,8 +867,9 @@ function computeNodeUtilityDepth(util, nid, isTrunk) {
   return z;
 }
 
-// Crossing enforcement pass: wherever >1 utility touches node nid, preserve strict vertical order
-const UTIL_ORDER = ['telecom', 'electricity', 'gas', 'water', 'sewage'];
+// Crossing enforcement pass: keep vertical separation on overhead poles (+Z) & underground crossings (-Z)
+const OVERHEAD_ORDER = ['electricity', 'telecom'];
+const UNDERGROUND_ORDER = ['gas', 'water', 'sewage'];
 const nodeUtilities = Array.from({ length: nodeCoords.length }, () => new Set());
 const layerMap = [
   ['water', waterGraph.edgeSet, waterGraph.trunkSet],
@@ -807,8 +892,18 @@ for (const [util, edgeSet, trunkSet] of layerMap) {
 
 for (let nid = 0; nid < nodeCoords.length; nid++) {
   if (nodeUtilities[nid].size < 2) continue;
-  let prevZ = 0; // shallowest above
-  for (const util of UTIL_ORDER) {
+  // Overhead: keep telecom safely below HV/LT electricity lines (at least 0.65m below)
+  if (nodeUtilities[nid].has('electricity') && nodeUtilities[nid].has('telecom')) {
+    const zElec = vertexDepths.get(`electricity_${nid}`);
+    let zTel = vertexDepths.get(`telecom_${nid}`);
+    if (zTel > zElec - 0.65) {
+      zTel = clamp(r2(zElec - 0.65), BASE_BANDS.telecom.lo, BASE_BANDS.telecom.hi);
+      vertexDepths.set(`telecom_${nid}`, zTel);
+    }
+  }
+  // Underground: preserve shallow -> deep separation (>= 0.28m)
+  let prevZ = 0;
+  for (const util of UNDERGROUND_ORDER) {
     if (!nodeUtilities[nid].has(util)) continue;
     const key = `${util}_${nid}`;
     let z = vertexDepths.get(key);
@@ -821,29 +916,29 @@ for (let nid = 0; nid < nodeCoords.length; nid++) {
   }
 }
 
-// Slight lateral corridor offset per utility so parallel conduits along one road stay visually distinct in X-ray view
+// Realistic street-ROW lateral offsets (~3.5m - 5.5m) so parallel utilities separate across road shoulders
 const LATERAL_OFFSETS = {
-  telecom: [0.000018, 0.000012],
-  electricity: [-0.000020, 0.000014],
-  gas: [0.000014, -0.000018],
-  water: [0, 0],
-  sewage: [-0.000010, -0.000010],
+  telecom: [0.000042, 0.000028],
+  electricity: [-0.000046, 0.000032],
+  gas: [0.000034, -0.000038],
+  water: [-0.000018, 0.000010],
+  sewage: [0.000008, -0.000024],
 };
 
 const MATERIAL_BY_UTILITY_ERA = {
   water: ['Cast Iron (CI)', 'Ductile Iron (DI)', 'HDPE PE100'],
   sewage: ['Brick / Stoneware', 'RCC NP3', 'RCC NP4 / DWC'],
-  electricity: ['PILC 11kV', 'XLPE 11kV', 'XLPE Armoured'],
+  electricity: ['Bare ACSR 11kV (Overhead)', 'AAAC Overhead', 'ABC Insulated 11kV'],
   gas: ['CS Coated Steel', 'MDPE Yellow', 'MDPE PE100'],
-  telecom: ['PVC 40mm Duct', 'HDPE PLB', 'HDPE Multi-Duct'],
+  telecom: ['Aerial Copper Drop', 'ADSS Aerial OFC', 'Multi-Core Aerial OFC'],
 };
 
 const DIAM_BY_UTILITY = {
   water: (isTrunk, era) => (isTrunk ? (era === 2 ? 450 : 350) : era === 0 ? 150 : 200),
   sewage: (isTrunk) => (isTrunk ? 600 : 300),
-  electricity: (isTrunk) => (isTrunk ? 150 : 95),
+  electricity: (isTrunk) => (isTrunk ? 48 : 32),
   gas: (isTrunk) => (isTrunk ? 160 : 110),
-  telecom: (isTrunk) => (isTrunk ? 110 : 63),
+  telecom: (isTrunk) => (isTrunk ? 32 : 22),
 };
 
 // Emit final compact segments & vertical risers
@@ -992,9 +1087,11 @@ for (const util of Object.keys(UTILITY_INDEX)) {
     if (lenM < minSegLen) minSegLen = lenM;
     wardsCovered.add(s[6]);
 
+    const isOverhead = util === 'electricity' || util === 'telecom';
     for (let i = 2; i < pts.length; i += 3) {
       const z = pts[i];
-      if (!(z < 0 && z >= band.lo - 0.01 && z <= band.hi + 0.01)) {
+      const validSign = isOverhead ? z > 0 : z < 0;
+      if (!(validSign && z >= band.lo - 0.01 && z <= band.hi + 0.01)) {
         badDepthCount++;
       }
     }
@@ -1017,7 +1114,7 @@ for (const util of Object.keys(UTILITY_INDEX)) {
 }
 
 if (badDepthCount > 0) {
-  console.error(`VALIDATION FAILED: ${badDepthCount} vertices have out-of-band or non-negative depth Z!`);
+  console.error(`VALIDATION FAILED: ${badDepthCount} vertices have out-of-band Z elevation/depth!`);
   process.exit(1);
 }
 if (wardsCovered.size < 84) {
@@ -1040,6 +1137,7 @@ for (let uIdx = 0; uIdx < utilityNames.length; uIdx++) {
   await fs.writeFile(path.join(OUT, `twin_${uname}.json`), JSON.stringify({ segments: segs }));
 }
 await fs.writeFile(path.join(OUT, 'twin_risers.json'), JSON.stringify({ risers: allRisers }));
+await fs.writeFile(path.join(OUT, 'twin_hubs.json'), JSON.stringify({ hubs: facilityHubs }));
 
 const wardSummaries = wardMeta
   .map((w) => {
@@ -1075,7 +1173,7 @@ const twinMeta = {
     telecom: allSegments.filter((s) => s[1] === 4).length,
   },
   syntheticCaveat:
-    'Graph-generated synthetic 3D underground networks over real 86-ward Bhopal OSM roads & Copernicus DEM. Validated for single connected component per layer, depth bands (-0.6m to -8.0m), and segment length >= 5m.',
+    'Graph-generated synthetic 3D networks over real 86-ward Bhopal OSM roads & Copernicus DEM. Overhead Power (+5.0m to +7.2m) & Telecom (+3.4m to +4.8m) on poles; buried Gas, Water & Sewer (-1.0m to -8.0m). Validated for single connected component per layer and segment length >= 5m.',
 };
 
 await fs.writeFile(path.join(OUT, 'twin_meta.json'), JSON.stringify(twinMeta));

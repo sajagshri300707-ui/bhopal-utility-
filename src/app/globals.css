@@ -15,9 +15,11 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: var(--bg-charcoal);
+  min-height: 100%;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: #040b1a;
   color: var(--text-primary);
   font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-size: 13px;
@@ -60,4 +62,128 @@ body {
 
 .cesium-widget-credits {
   display: none !important;
+}
+
+/* TerraLens Holographic Landing Animations & Blueprint Textures */
+.tl-cad-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.065) 1px, transparent 1px),
+    linear-gradient(to right, rgba(56, 189, 248, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.12) 1px, transparent 1px);
+  background-size: 28px 28px, 28px 28px, 140px 140px, 140px 140px;
+}
+
+.tl-holo-card {
+  background: linear-gradient(180deg, rgba(8, 19, 44, 0.88) 0%, rgba(4, 11, 26, 0.94) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow: 0 0 28px rgba(6, 182, 212, 0.08), inset 0 1px 0 rgba(103, 232, 249, 0.08);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease, box-shadow 280ms ease;
+}
+
+.tl-holo-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(103, 232, 249, 0.55);
+  box-shadow: 0 12px 36px rgba(6, 182, 212, 0.16), inset 0 1px 0 rgba(103, 232, 249, 0.16);
+}
+
+@keyframes tlScanSweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.tl-scan-sweep {
+  animation: tlScanSweep 5.5s linear infinite;
+}
+
+@keyframes tlPulseRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.tl-pulse-ring {
+  animation: tlPulseRing 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes tlBeamFlow {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tl-beam-flow {
+  animation: tlBeamFlow 2.4s linear infinite;
+}
+
+@keyframes tlFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.tl-float-slow {
+  animation: tlFloatSlow 5.2s ease-in-out infinite;
+}
+
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-reveal="visible"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-scan-sweep,
+  .tl-pulse-ring,
+  .tl-beam-flow,
+  .tl-float-slow {
+    animation: none !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    overflow: visible !important;
+  }
 }
